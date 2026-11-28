@@ -1,5 +1,5 @@
 import React from 'react';
-import { Document, Page, Text, View, StyleSheet, Font } from '@react-pdf/renderer';
+import { Document, Page, Text, View, Link, StyleSheet, Font } from '@react-pdf/renderer';
 import {
   ResumeDocument,
   ResumeExportConfig,
@@ -335,16 +335,67 @@ export function ResumePDFDocument({
     );
   };
 
-  const contactParts: string[] = [];
-  if (document.contact.email) contactParts.push(sanitizePdfText(document.contact.email));
-  if (document.contact.phone) contactParts.push(sanitizePdfText(document.contact.phone));
-  if (document.contact.location && isValidGeographicLocation(document.contact.location)) {
-    contactParts.push(sanitizePdfText(document.contact.location));
+  const normalizeHref = (url?: string) => {
+    if (!url) return undefined;
+    const trimmed = url.trim();
+    if (!trimmed) return undefined;
+    return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  };
+
+  const contactItems: { label: string; href?: string }[] = [];
+  if (document.contact.email) {
+    const email = document.contact.email.trim();
+    contactItems.push({ label: sanitizePdfText(email), href: `mailto:${email}` });
   }
-  if (document.contact.linkedinUrl) contactParts.push(cleanContactUrl(document.contact.linkedinUrl));
-  if (document.contact.githubUrl) contactParts.push(cleanContactUrl(document.contact.githubUrl));
-  if (document.contact.portfolioUrl) contactParts.push(cleanContactUrl(document.contact.portfolioUrl));
-  if (document.contact.leetcodeUrl) contactParts.push(cleanContactUrl(document.contact.leetcodeUrl));
+  if (document.contact.phone) {
+    const telDigits = document.contact.phone.replace(/[^\d+]/g, '');
+    contactItems.push({
+      label: sanitizePdfText(document.contact.phone),
+      href: telDigits.length >= 7 ? `tel:${telDigits}` : undefined,
+    });
+  }
+  if (document.contact.location && isValidGeographicLocation(document.contact.location)) {
+    contactItems.push({ label: sanitizePdfText(document.contact.location) });
+  }
+  if (document.contact.linkedinUrl) {
+    contactItems.push({
+      label: cleanContactUrl(document.contact.linkedinUrl),
+      href: normalizeHref(document.contact.linkedinUrl),
+    });
+  }
+  if (document.contact.githubUrl) {
+    contactItems.push({
+      label: cleanContactUrl(document.contact.githubUrl),
+      href: normalizeHref(document.contact.githubUrl),
+    });
+  }
+  if (document.contact.portfolioUrl) {
+    contactItems.push({
+      label: cleanContactUrl(document.contact.portfolioUrl),
+      href: normalizeHref(document.contact.portfolioUrl),
+    });
+  }
+  if (document.contact.leetcodeUrl) {
+    contactItems.push({
+      label: cleanContactUrl(document.contact.leetcodeUrl),
+      href: normalizeHref(document.contact.leetcodeUrl),
+    });
+  }
+
+  const renderContactItem = (item: { label: string; href?: string }, idx: number) =>
+    item.href ? (
+      <Link
+        key={idx}
+        src={item.href}
+        style={[dynamicStyles.contactItem, { textDecoration: 'none' }]}
+      >
+        {item.label}
+      </Link>
+    ) : (
+      <Text key={idx} style={dynamicStyles.contactItem}>
+        {item.label}
+      </Text>
+    );
 
   const isHealthcare = detectResumeDomain('', document) === 'healthcare';
   const skillsTitle = isHealthcare ? 'Core Skills' : 'Technical Skills';
@@ -361,11 +412,7 @@ export function ResumePDFDocument({
             </Text>
           </View>
           <View style={dynamicStyles.structuredHeaderRight}>
-            {contactParts.map((part, idx) => (
-              <Text key={idx} style={dynamicStyles.contactItem}>
-                {part}
-              </Text>
-            ))}
+            {contactItems.map((item, idx) => renderContactItem(item, idx))}
           </View>
         </View>
       );
@@ -377,10 +424,10 @@ export function ResumePDFDocument({
           {sanitizePdfText(document.contact.fullName || 'Candidate Profile')}
         </Text>
         <View style={dynamicStyles.contactLine}>
-          {contactParts.map((part, idx) => (
+          {contactItems.map((item, idx) => (
             <View key={idx} style={{ flexDirection: 'row', alignItems: 'center' }} wrap={false}>
               {idx > 0 && <Text style={dynamicStyles.contactSeparator}>•</Text>}
-              <Text style={dynamicStyles.contactItem}>{part}</Text>
+              {renderContactItem(item, idx)}
             </View>
           ))}
         </View>

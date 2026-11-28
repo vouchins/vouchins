@@ -160,6 +160,14 @@ export function HomepageNavbar() {
 
             {/* Action Buttons */}
             <div className="flex items-center space-x-2">
+              <Link href="/jobs/list">
+                <Button
+                  variant="outline"
+                  className="border-[#0A1B5C]/25 text-[#0A1B5C] font-bold hover:text-[#0A1B5C] hover:bg-[#0A1B5C]/5 rounded-xl px-4 sm:px-5 transition-colors"
+                >
+                  Jobs
+                </Button>
+              </Link>
               <Link href="/login">
                 <Button
                   variant="ghost"

@@ -340,11 +340,11 @@ export function ResumePageClient() {
 
       const docWithProfile = extractData.document
         ? {
-            ...extractData.document,
-            ...(extractData.extractedProfile
-              ? { extractedProfile: extractData.extractedProfile }
-              : {}),
-          }
+          ...extractData.document,
+          ...(extractData.extractedProfile
+            ? { extractedProfile: extractData.extractedProfile }
+            : {}),
+        }
         : undefined;
 
       const evalRes = await fetch('/api/jobs/evaluate', {
@@ -831,7 +831,7 @@ export function ResumePageClient() {
         <DialogContent className="w-[95vw] sm:w-full max-w-[calc(100vw-1rem)] sm:max-w-xl max-h-[90dvh] overflow-y-auto overflow-x-hidden bg-white border border-neutral-200 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl">
           <DialogHeader>
             <DialogTitle className="text-lg font-black text-neutral-900 flex items-center gap-2">
-              Add ATS Master Resume
+              Add Master Resume
             </DialogTitle>
             <DialogDescription className="text-xs text-neutral-500">
               Upload your resume in PDF or DOCX format for instant Google XYZ formula analysis, or choose the sample resume to test the studio.

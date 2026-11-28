@@ -46,6 +46,11 @@ jest.mock('@react-pdf/renderer', () => ({
       {children}
     </span>
   ),
+  Link: ({ children, src }: any) => (
+    <a data-testid="pdf-link" href={src}>
+      {children}
+    </a>
+  ),
   StyleSheet: {
     create: (styles: any) => styles,
   },

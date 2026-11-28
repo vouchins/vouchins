@@ -1306,8 +1306,10 @@ export function JobRecommendationsDashboard() {
     );
     const ninetyDaysAgoMs = 90 * 24 * 60 * 60 * 1000;
     const now = Date.now();
-    // Strict 3-month (90-day) job pruning
-    const freshList = validList.filter((j) => (now - getJobTimestamp(j)) <= ninetyDaysAgoMs);
+    // Strict 3-month (90-day) job pruning for signed-in users; unsigned users see all active jobs
+    const freshList = user?.id
+      ? validList.filter((j) => (now - getJobTimestamp(j)) <= ninetyDaysAgoMs)
+      : validList;
 
     return freshList.sort((a, b) => {
       // Prioritize candidate selected city and workplace mode
@@ -1334,7 +1336,7 @@ export function JobRecommendationsDashboard() {
       }
       return b.matchScore - a.matchScore;
     });
-  }, [dbJobs, selectedCity, candidateProfileSkills, candidateSeniority, workModeFilter]);
+  }, [dbJobs, selectedCity, candidateProfileSkills, candidateSeniority, workModeFilter, user?.id]);
 
   const recommendedJobs = useMemo(() => {
     let list = allJobs.filter((j) => j.isRecommended || j.isCurated || j.matchScore >= 74);
@@ -3766,6 +3768,20 @@ export function JobRecommendationsDashboard() {
                 {/* TAB 3: FULL JOB DESCRIPTION */}
                 {activeDetailTab === 'description' && (
                   <div className="space-y-6 text-left">
+                    {/* Direct Link to Full Job Details Page */}
+                    <div className="p-3 rounded-xl bg-[#0A1B5C]/5 border border-[#0A1B5C]/15 flex items-center justify-between gap-3">
+                      <span className="text-xs text-neutral-600 font-medium">
+                        Want to read the complete, uncropped posting?
+                      </span>
+                      <Link
+                        href={`/jobs/${encodeURIComponent(selectedJob.id)}`}
+                        className="px-3 py-1.5 rounded-lg bg-[#0A1B5C] hover:bg-[#11287e] text-white text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors"
+                      >
+                        <span>View Full Description</span>
+                        <ExternalLink className="h-3.5 w-3.5 text-[#4FD1C5]" />
+                      </Link>
+                    </div>
+
                     {/* About Company */}
                     <div>
                       <h4 className="text-xs font-semibold uppercase tracking-wider text-neutral-500 mb-2">

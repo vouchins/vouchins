@@ -34,6 +34,7 @@ jest.mock('@react-pdf/renderer', () => ({
   Page: ({ children }: any) => <div>{children}</div>,
   Text: ({ children }: any) => <span>{children}</span>,
   View: ({ children }: any) => <div>{children}</div>,
+  Link: ({ children, src }: any) => <a href={src}>{children}</a>,
   StyleSheet: {
     create: (styles: any) => styles,
   },

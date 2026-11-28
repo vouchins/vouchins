@@ -67,11 +67,13 @@ export async function GET(request: Request) {
         : "";
     const explicitAllLocations = locationParam.trim().toLowerCase() === "all";
     let hasMasterResume = false;
+    let isAuthenticated = false;
     let candidateExtractedProfile: any = null;
 
     try {
       const authCheck = await verifyJobsAccess(request);
       if (authCheck.allowed && authCheck.userId) {
+        isAuthenticated = true;
         // Fetch user registered city and affiliated company from users table
         const { data: userData } = await supabaseAdmin
           .from("users")
@@ -289,8 +291,11 @@ export async function GET(request: Request) {
       let q = supabaseAdmin
         .from("jobs")
         .select("*", withCount ? { count: "exact" } : undefined)
-        .eq("is_active", true)
-        .gte("created_at", thirtyDaysAgo);
+        .eq("is_active", true);
+
+      if (isAuthenticated) {
+        q = q.gte("created_at", thirtyDaysAgo);
+      }
 
       if (category !== "all") {
         q = q.ilike("category", `%${category}%`);
@@ -596,8 +601,8 @@ export async function GET(request: Request) {
     const nowMs = Date.now();
 
     const freshCombined = combined.filter((job) => {
-      // Strict 3-month (90-day) pruning check
-      if (job.created_at) {
+      // Strict 3-month (90-day) pruning check for authenticated feed; unsigned users see all active jobs
+      if (isAuthenticated && job.created_at) {
         const jobTime = new Date(job.created_at).getTime();
         if (!isNaN(jobTime) && nowMs - jobTime > ninetyDaysMs) {
           return false;
