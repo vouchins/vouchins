@@ -284,7 +284,8 @@ CRITICAL RULES:
 2. Separate wrapped bullet continuations cleanly so a wrapped line never becomes a job title or company name.
 3. For each experience entry where "Company  Date - Date" is on one line and the Role Title is on the next line, assign the exact Role Title to "roleTitle" and Company to "company".
 4. Ignore standalone inline sub-headings inside experience (like "AI and Automation:") instead of merging them into bullets.
-5. Return strictly valid JSON with TWO top-level keys: "document" and "extractedProfile":
+5. Extract LeetCode URL into contact.leetcodeUrl if present, extract the candidate's current/latest work title into extractedProfile.currentJobTitle, and include all Awards, Honors, and Recognition items in document.certifications (splitting pipe- or bullet-separated entries).
+6. Return strictly valid JSON with TWO top-level keys: "document" and "extractedProfile":
 {
   "document": {
     "contact": {
@@ -294,7 +295,8 @@ CRITICAL RULES:
       "location": "City, State/Country",
       "linkedinUrl": "https://linkedin.com/in/...",
       "githubUrl": "https://github.com/...",
-      "portfolioUrl": ""
+      "portfolioUrl": "",
+      "leetcodeUrl": "https://leetcode.com/u/..."
     },
     "summary": "Full professional summary",
     "skills": [
@@ -442,6 +444,22 @@ ${rawText.slice(0, 14000)}
  * Returns null if Gemini is unavailable or rate-limited so caller can fall back
  * to local PDF text extraction + extractResumeAndProfileWithAI.
  */
+/**
+ * Scans PDF raw bytes for `/URI (...)` link annotations (e.g. LinkedIn, LeetCode, GitHub)
+ * so hyperlinked labels like "LinkedIn | LeetCode" still yield their full URLs.
+ */
+export function extractPdfHyperlinks(pdfBuffer: Buffer): string[] {
+  if (!pdfBuffer || pdfBuffer.length === 0) return [];
+  const raw = pdfBuffer.toString('latin1');
+  const urls = new Set<string>();
+  const uriRegex = /\/URI\s*\((https?:\/\/[^)\s\\]+)\)/gi;
+  let match: RegExpExecArray | null;
+  while ((match = uriRegex.exec(raw)) !== null) {
+    if (match[1]) urls.add(match[1].trim());
+  }
+  return Array.from(urls).slice(0, 20);
+}
+
 export async function extractResumeFromPdfBufferWithAI(
   pdfBuffer: Buffer,
   userId: string
@@ -456,8 +474,17 @@ export async function extractResumeFromPdfBufferWithAI(
     return null;
   }
 
+  const extractedLinks = extractPdfHyperlinks(pdfBuffer);
+  const linksHint = extractedLinks.length > 0
+    ? `\nPDF HYPERLINK ANNOTATIONS DETECTED (use these exact URLs for linkedinUrl, githubUrl, leetcodeUrl, portfolioUrl when matching):\n${extractedLinks.join('\n')}\n`
+    : '';
+
   const prompt = `You are an expert ATS Resume Parser.
 Read the attached PDF resume visually and structurally (handling multi-column layouts, tables, or scanned text accurately).
+Rules:
+- Extract LeetCode profile URLs into contact.leetcodeUrl if present in text or hyperlinks.
+- Extract the candidate's current/latest work title into extractedProfile.currentJobTitle.
+- Include all Certifications, Licenses, Awards & Recognition, and Honors in document.certifications (splitting pipe- or bullet-separated items cleanly).${linksHint}
 Return ONLY valid JSON matching this exact structure:
 {
   "rawText": "Full readable plain text of the resume preserving reading order, headings, dates, and bullets",
@@ -469,7 +496,8 @@ Return ONLY valid JSON matching this exact structure:
       "location": "string",
       "linkedinUrl": "string",
       "githubUrl": "string",
-      "portfolioUrl": "string"
+      "portfolioUrl": "string",
+      "leetcodeUrl": "string"
     },
     "summary": "string",
     "skills": [{ "category": "string", "items": ["string"] }],
@@ -568,6 +596,17 @@ Return ONLY valid JSON matching this exact structure:
       }
 
       const data = validatedDoc.data;
+      // Enrich missing contact URLs from PDF hyperlink annotations
+      for (const link of extractedLinks) {
+        const lower = link.toLowerCase();
+        if (!data.contact.linkedinUrl && lower.includes('linkedin.com/')) {
+          data.contact.linkedinUrl = link;
+        } else if (!data.contact.leetcodeUrl && lower.includes('leetcode.com/')) {
+          data.contact.leetcodeUrl = link;
+        } else if (!data.contact.githubUrl && lower.includes('github.com/')) {
+          data.contact.githubUrl = link;
+        }
+      }
       const hasSubstantiveContent =
         (data.experience && data.experience.length > 0) ||
         (data.education && data.education.length > 0) ||
@@ -765,12 +804,18 @@ Scoring requirements:
 - suggestions (array of { id, roleIndex, bulletIndex, pillar: 'impact'|'relevance'|'brevity', severity: 'critical'|'recommended'|'optional', originalText, suggestedRewrite, rationale, applied: false })
 - jobMatchVectors: { detectedRole, seniority, primarySkills, secondarySkills, estimatedYearsExperience, targetCompanyTier, preferredLocations }
 
-CRITICAL SUGGESTION AUDIT RULES:
-- Perform a comprehensive, complete audit of ALL experience roles and bullet points in this single pass.
-- Do NOT stop at 2 or 3 suggestions. Evaluate every single bullet point across all roles.
-- For EVERY bullet point that lacks measurable metrics, uses passive phrasing, or can be improved with the Google XYZ formula ("Accomplished [X], measured by [Y], by doing [Z]"), provide a high-impact rewrite with exact roleIndex, bulletIndex, and originalText.
+CRITICAL SUGGESTION AUDIT RULES (SINGLE-PASS 90+ OPTIMIZATION):
+- Perform a comprehensive, complete audit of ALL experience roles and bullet points in this single pass so the candidate can reach 90+ ATS readiness without needing a second re-analysis.
+- Do NOT cap at 6-12 suggestions. Evaluate EVERY bullet point across all roles and output a suggestion for EVERY bullet that:
+  1. Starts with or contains weak/passive phrasing (e.g., "worked on", "helped", "responsible for", "assisted", "involved in"), OR
+  2. Lacks a concrete measurable metric (%, $, x, latency, throughput, users, or scale), OR
+  3. Exceeds 35 words (condense for crisp executive brevity).
+- Every suggestedRewrite MUST satisfy all three scoring pillars simultaneously:
+  1. Impact (45%): Start with a strong action verb and follow Google XYZ ("Accomplished [X], measured by [Y], by doing [Z]") with a specific measurable metric.
+  2. Brevity (25%): Keep each suggestedRewrite concise (14-28 words, strictly under 35 words).
+  3. Relevance (30%): Where truthful to the bullet's context, naturally weave in missing high-bar keywords from: [${heuristic.missingKeywords.slice(0, 6).join(', ')}].
 ${domain === 'healthcare' ? '- For healthcare/pharma, focus on clinical outcomes, patient safety, therapy adherence, protocol compliance, or adverse event reduction. NEVER generate software tech metrics like latency, mobile app ratings, or database queries.' : domain === 'data' ? '- For data governance/quality, focus on data accuracy, critical data element (CDE) coverage, discrepancy remediation, lineage mapping, and PII/GDPR audit compliance. NEVER suggest frontend or web development metrics.' : ''}
-- Aim to provide all actionable rewrite suggestions (typically 6-12 suggestions across all roles) at once, so the candidate can elevate their resume and boost their ATS score in one single pass without multiple re-analyses.
+- Provide exact roleIndex, bulletIndex, and originalText for every rewrite so applying all suggestions in one click elevates the resume past 90/100 immediately.
 
 ${reanalysisPromptAddition}
 

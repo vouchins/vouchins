@@ -234,6 +234,7 @@ export function ResumeStudioClient() {
         body: JSON.stringify({
           existingDoc: doc,
           resumeId: activeResume.id,
+          forceRefresh: true,
         }),
       });
 

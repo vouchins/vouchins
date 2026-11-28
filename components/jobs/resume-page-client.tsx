@@ -862,6 +862,11 @@ export function ResumePageClient() {
           onClose={() => setExportingResume(null)}
           document={exportingResume.document || SAMPLE_STAFF_RESUME}
           resumeName={exportingResume.name}
+          onEdit={() => {
+            const targetId = exportingResume.id;
+            setExportingResume(null);
+            router.push(`/jobs/resume/studio?id=${targetId}`);
+          }}
         />
       )}
     </div>

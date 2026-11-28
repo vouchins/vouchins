@@ -491,8 +491,8 @@ export function ResumeCanvas({
   };
 
   // Deterministically partition pages matching Export Dialog and PDF Download
-  const pages = partitionResumePages(document, 'LETTER');
-  const fitSummary = estimatePageFitSummary(document, 'LETTER');
+  const pages = partitionResumePages(document, exportConfig.pageSize);
+  const fitSummary = estimatePageFitSummary(document, exportConfig.pageSize);
 
   return (
     <div className="flex-1 h-full overflow-y-auto bg-neutral-200/60 p-4 sm:p-8 flex flex-col items-center gap-6 print:p-0 print:bg-white print:gap-0 scroll-py-8">

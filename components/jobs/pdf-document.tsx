@@ -97,7 +97,7 @@ export function ResumePDFDocument({
   ensurePdfHyphenationDisabled();
 
   const {
-    pageSize = 'LETTER',
+    pageSize = 'A4',
     template = 'standard',
     accentColor = '#0A1B5C',
     accentScope = 'all',
@@ -131,6 +131,8 @@ export function ResumePDFDocument({
   const isCompact = template === 'compact';
   const isCentered = template === 'centered';
   const isStructured = template === 'structured';
+  const isExecutive = template === 'executive';
+  const isModern = template === 'modern';
 
   const nameColor =
     accentScope === 'all' || accentScope === 'name' ? accentColor : '#111827';
@@ -149,8 +151,11 @@ export function ResumePDFDocument({
       color: '#111827',
     },
     header: {
-      borderBottomWidth: 1,
-      borderBottomColor: isCentered ? 'transparent' : '#E5E7EB',
+      borderBottomWidth: isExecutive ? 1.5 : 1,
+      borderBottomColor: isCentered ? 'transparent' : isExecutive || isModern ? headingColor : '#E5E7EB',
+      borderTopWidth: isExecutive ? 2 : 0,
+      borderTopColor: headingColor,
+      paddingTop: isExecutive ? 6 : 0,
       paddingBottom: isCompact ? 6 : 7,
       marginBottom: isCompact ? 6 : 8,
       alignItems: isCentered ? 'center' : 'flex-start',
@@ -171,6 +176,21 @@ export function ResumePDFDocument({
     structuredHeaderRight: {
       maxWidth: '45%',
       alignItems: 'flex-end',
+    },
+    structuredTwoColBand: {
+      flexDirection: 'row',
+      gap: 14,
+      marginBottom: tokens.sectionMarginBottom,
+      alignItems: 'flex-start',
+    },
+    structuredMainCol: {
+      flex: 1,
+    },
+    structuredSideCol: {
+      width: '44%',
+      borderLeftWidth: 1,
+      borderLeftColor: '#E5E7EB',
+      paddingLeft: 10,
     },
     fullName: {
       fontSize: fontSizes.name,
@@ -206,8 +226,11 @@ export function ResumePDFDocument({
       color: headingColor,
       textTransform: 'uppercase',
       letterSpacing: 0.5,
-      borderBottomWidth: 0.75,
-      borderBottomColor: '#E5E7EB',
+      borderLeftWidth: isModern ? 2.5 : 0,
+      borderLeftColor: headingColor,
+      paddingLeft: isModern ? 6 : 0,
+      borderBottomWidth: isExecutive ? 1.25 : 0.75,
+      borderBottomColor: isExecutive ? headingColor : '#E5E7EB',
       paddingBottom: isCompact ? 1 : 1.5,
       marginBottom: isCompact ? 3 : 3.5,
       textAlign: isCentered && !isStructured ? 'center' : 'left',
@@ -659,12 +682,31 @@ export function ResumePDFDocument({
     <Document title={`${sanitizePdfText(document.contact.fullName || 'Candidate')} - Resume`}>
       <Page size={pageSize} style={dynamicStyles.page}>
         {renderHeaderBlock()}
-        {renderSummarySection()}
-        {renderSkillsSection()}
-        {renderExperienceSection()}
-        {renderEducationSection()}
-        {renderProjectsSection()}
-        {renderCertificationsSection()}
+        {isStructured && Boolean(document.summary?.trim()) && (document.skills || []).length > 0 ? (
+          <>
+            <View style={dynamicStyles.structuredTwoColBand}>
+              <View style={dynamicStyles.structuredMainCol}>
+                {renderSummarySection()}
+              </View>
+              <View style={dynamicStyles.structuredSideCol}>
+                {renderSkillsSection()}
+              </View>
+            </View>
+            {renderExperienceSection()}
+            {renderEducationSection()}
+            {renderProjectsSection()}
+            {renderCertificationsSection()}
+          </>
+        ) : (
+          <>
+            {renderSummarySection()}
+            {renderSkillsSection()}
+            {renderExperienceSection()}
+            {renderEducationSection()}
+            {renderProjectsSection()}
+            {renderCertificationsSection()}
+          </>
+        )}
       </Page>
     </Document>
   );

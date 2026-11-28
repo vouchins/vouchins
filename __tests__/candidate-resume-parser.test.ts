@@ -282,4 +282,44 @@ Azure Database Administrator Associate (DP-300)`;
     const evaluation = evaluateResumeHeuristically(doc, janyRawText);
     expect(evaluation.targetRole).not.toContain('Junior Cloud');
   });
+
+  it('extracts pipe-separated work titles, awards, and LeetCode URL from Manasa-style resumes', () => {
+    const manasaRawText = `MANASA MADDALI
+Senior Software Engineer (IC3) | Frontend & Full-Stack
++91 9491427008 | manasa.maddali98@gmail.com | linkedin.com/in/manasa | leetcode.com/u/manasa | Hyderabad, India
+
+SUMMARY
+Senior Software Engineer with 8 years of experience specializing in React, Redux, and JavaScript.
+
+TECHNICAL SKILLS
+Frontend: React, Redux, JavaScript, HTML5, CSS3
+
+PROFESSIONAL EXPERIENCE
+Oracle | Senior Software Developer (IC3) Aug 2021 - Oct 2026
+• Designed and developed Open Storefront Framework (OSF) with React.
+EPAM Systems | Software Developer (Client: Google) Jul 2018 - Jul 2021
+• Built Chrome extension using JavaScript and AngularJS.
+
+EDUCATION
+B.Tech in Computer Science and Engineering - KL University 2014 - 2018
+
+AWARDS & RECOGNITION
+Sprint Champion Award (Oracle) | Pat On The Back Award (EPAM Systems) | Gold Medalist & Academic Excellence Awards (2015, 2016, 2017)`;
+
+    const doc = parseRawTextToDocument(manasaRawText);
+    expect(doc.contact.fullName).toBe('MANASA MADDALI');
+    expect(doc.contact.leetcodeUrl).toBe('https://leetcode.com/u/manasa');
+    expect(doc.experience.length).toBeGreaterThanOrEqual(2);
+    expect(doc.experience[0].company).toBe('Oracle');
+    expect(doc.experience[0].roleTitle).toBe('Senior Software Developer (IC3)');
+    expect(doc.experience[1].company).toBe('EPAM Systems');
+    expect(doc.experience[1].roleTitle).toBe('Software Developer (Client: Google)');
+    expect(doc.certifications).toEqual(
+      expect.arrayContaining([
+        'Sprint Champion Award (Oracle)',
+        'Pat On The Back Award (EPAM Systems)',
+        'Gold Medalist & Academic Excellence Awards (2015, 2016, 2017)',
+      ])
+    );
+  });
 });

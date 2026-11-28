@@ -238,7 +238,7 @@ export function createDefaultResumeDocument(partial?: Partial<ResumeDocument>): 
 // 5. Resume Export Configuration (ATS Customization)
 // ============================================================================
 
-export type ResumeTemplateId = 'standard' | 'compact' | 'centered' | 'structured';
+export type ResumeTemplateId = 'standard' | 'compact' | 'centered' | 'structured' | 'executive' | 'modern';
 export type ResumePageSize = 'LETTER' | 'A4';
 export type ResumeFontFamily =
   | 'Helvetica'
@@ -271,7 +271,7 @@ export interface ResumeExportConfig {
 }
 
 export const DEFAULT_EXPORT_CONFIG: ResumeExportConfig = {
-  pageSize: 'LETTER',
+  pageSize: 'A4',
   template: 'standard',
   accentColor: '#0A1B5C',
   accentScope: 'all',

@@ -44,7 +44,7 @@ export async function POST(request: Request) {
     const requestId = idem.key;
 
     const body = await request.json();
-    const { rawText, resumeId, title, forceHeuristic } = body;
+    const { rawText, resumeId, title, forceHeuristic, forceRefresh } = body;
     const existingDoc = body.existingDoc || body.document;
 
     const isUuid = (id?: string | null): boolean =>
@@ -142,8 +142,8 @@ export async function POST(request: Request) {
     }
 
     // 2. Return cached evaluation if available ($0 cost, instant response, 0 score jitter)
-    // If resume content has not changed since last evaluation, return cached state directly
-    if (guardCheck.cachedEvaluation) {
+    // Skip cache when user explicitly requests Re-analyze (forceRefresh) or all cached suggestions are already applied
+    if (guardCheck.cachedEvaluation && !forceRefresh) {
       const cached = guardCheck.cachedEvaluation;
       let doc = existingDoc || null;
 
@@ -181,6 +181,7 @@ export async function POST(request: Request) {
       const isMismatched =
         !cached.suggestions ||
         cached.suggestions.length === 0 ||
+        cached.suggestions.every((s: any) => Boolean(s.applied)) ||
         (domain === 'healthcare' && cached.detected_seniority?.includes('Software Engineer')) ||
         (domain === 'healthcare' && cached.suggestions.some((s: any) =>
           s.suggestedRewrite?.includes('500k+ mobile users') ||
@@ -225,17 +226,19 @@ export async function POST(request: Request) {
     // 3. Retrieve previous evaluation context if re-analyzing an existing resume
     let previousSuggestions: any[] = [];
     let previousScore = 0;
+    let prevEvalRow: { suggestions?: any[]; overall_score?: number; pillar_scores?: any; content_hash?: string } | null = null;
 
     if (targetResumeId) {
       const { data: prevEval } = await supabaseAdmin
         .from('job_evaluations')
-        .select('suggestions, overall_score')
+        .select('suggestions, overall_score, pillar_scores, content_hash')
         .eq('resume_id', targetResumeId)
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle();
 
       if (prevEval) {
+        prevEvalRow = prevEval;
         if (Array.isArray(prevEval.suggestions)) {
           previousSuggestions = prevEval.suggestions;
         }
@@ -290,6 +293,21 @@ export async function POST(request: Request) {
       };
     }
     const { doc, evaluation, provider } = evalResult;
+
+    // Preserve existing ATS score when Re-analyze runs on an unchanged resume
+    // so the score only moves after the user actually edits or applies suggestions
+    if (
+      forceRefresh &&
+      prevEvalRow &&
+      prevEvalRow.content_hash === contentHash &&
+      typeof prevEvalRow.overall_score === 'number' &&
+      prevEvalRow.overall_score > 0
+    ) {
+      evaluation.overallScore = prevEvalRow.overall_score;
+      if (prevEvalRow.pillar_scores) {
+        evaluation.pillarScores = prevEvalRow.pillar_scores;
+      }
+    }
 
     // 5. Persist or update resume record in Supabase
 

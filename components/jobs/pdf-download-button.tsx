@@ -35,6 +35,8 @@ export function PDFDownloadButton({
           onClose={() => setIsExportDialogOpen(false)}
           document={document}
           resumeName={resumeName}
+          onEdit={() => setIsExportDialogOpen(false)}
+          editLabel="Back to Editor"
         />
       )}
     </>

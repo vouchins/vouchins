@@ -1,5 +1,6 @@
 import {
   ResumeDocument,
+  ResumeTemplateId,
   WorkExperienceItem,
 } from './types';
 
@@ -54,8 +55,8 @@ export function estimateRoleUnits(role: WorkExperienceItem): number {
  */
 export function partitionResumePages(
   document: ResumeDocument,
-  pageSize: 'LETTER' | 'A4' = 'LETTER',
-  template: 'standard' | 'compact' | 'centered' | 'structured' = 'standard'
+  pageSize: 'LETTER' | 'A4' = 'A4',
+  template: ResumeTemplateId = 'standard'
 ): PaginatedResumePage[] {
   const PAGE_CAPACITY = pageSize === 'A4' ? 920 : 880;
   const isStructured = template === 'structured';

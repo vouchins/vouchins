@@ -246,6 +246,34 @@ export function evaluateResumeHeuristically(
     });
   });
 
+  // Fallback high-bar XYZ polish pass: if all bullets had basic metrics or strong verbs
+  // yet still lack high-signal %, $, or multiplier outcomes, surface concrete upgrade suggestions
+  if (suggestions.length === 0 && totalBullets > 0) {
+    (doc.experience || []).forEach((role, roleIndex) => {
+      (role.bullets || []).forEach((bullet, bulletIndex) => {
+        if (suggestions.length >= 6) return;
+        const hasHighSignalOutcome = /\d+\s*%|\$\d|\b\d+x\b/i.test(bullet);
+        if (!hasHighSignalOutcome) {
+          const rewrite = generateXYZRewrite(bullet, role.roleTitle, domain);
+          if (rewrite && rewrite !== bullet) {
+            suggestions.push({
+              id: `sug-xyz-polish-${roleIndex}-${bulletIndex}`,
+              roleIndex,
+              bulletIndex,
+              pillar: 'impact',
+              severity: 'recommended',
+              originalText: bullet,
+              suggestedRewrite: rewrite,
+              rationale:
+                'Adding a measurable percentage, latency, or revenue outcome strengthens Google XYZ impact and pushes ATS readiness higher.',
+              applied: false,
+            });
+          }
+        }
+      });
+    });
+  }
+
   // Calculate Pillar Scores
   const metricRatio = totalBullets > 0 ? metricRichBullets / totalBullets : 0.5;
   const weakRatio = totalBullets > 0 ? weakVerbCount / totalBullets : 0;
@@ -1227,7 +1255,7 @@ export function parseRawTextToDocument(rawText: string): ResumeDocument {
     },
     {
       type: 'achievements',
-      regex: /^[\s•\-\*▪\uF0B7\u25AA\d\.\)]*(?:key\s+achievements|achievements|honors|awards|accomplishments)[\s:\-–—/]*$/i,
+      regex: /^[\s•\-\*▪\uF0B7\u25AA\d\.\)]*(?:key\s+achievements|achievements|honors\s*(?:&|and)\s*awards|awards\s*(?:&|and)\s*recognition|honors|awards|accomplishments)[\s:\-–—/]*$/i,
     },
     {
       type: 'skills',
@@ -1398,6 +1426,21 @@ export function parseRawTextToDocument(rawText: string): ResumeDocument {
                 lineTitle = parts[0];
               } else {
                 lineCompany = parts[0];
+              }
+            }
+          } else if (cleanPrefix.includes('|')) {
+            const pipeParts = cleanPrefix
+              .replace(/\(\s*$/, '')
+              .split('|')
+              .map((s) => s.trim())
+              .filter(Boolean);
+            if (pipeParts.length >= 2) {
+              if (TITLE_KEYWORD_REGEX.test(pipeParts[0]) && !TITLE_KEYWORD_REGEX.test(pipeParts[1])) {
+                lineTitle = pipeParts[0];
+                lineCompany = pipeParts.slice(1).join(' | ');
+              } else {
+                lineCompany = pipeParts[0];
+                lineTitle = pipeParts.slice(1).join(' | ');
               }
             }
           } else if (/\s+-\s+/.test(cleanPrefix)) {
@@ -2045,14 +2088,28 @@ export function parseRawTextToDocument(rawText: string): ResumeDocument {
     }
   }
 
-  // 6. Certifications
+  // 6. Certifications & Awards
   const certifications: string[] = [];
   const certBlock = sectionBlocks.find((b) => b.type === 'certifications');
   if (certBlock) {
     for (const line of certBlock.lines) {
-      const cleanCert = line.replace(/^[•\-*]\s*/, '').trim();
-      if (cleanCert.length > 3 && cleanCert.length < 80) {
-        certifications.push(cleanCert);
+      for (const part of line.split(/\s*\|\s*/)) {
+        const cleanCert = part.replace(/^[•\-*]\s*/, '').trim();
+        if (cleanCert.length > 3 && cleanCert.length < 120 && !certifications.includes(cleanCert)) {
+          certifications.push(cleanCert);
+        }
+      }
+    }
+  }
+  if (achBlock) {
+    for (const line of achBlock.lines) {
+      if (/\b(?:award|awards|honor|honors|recognition|medalist|champion|scholar)\b/i.test(line)) {
+        for (const part of line.split(/\s*\|\s*/)) {
+          const cleanAward = part.replace(/^[•\-*]\s*/, '').trim();
+          if (cleanAward.length > 3 && cleanAward.length < 140 && !certifications.includes(cleanAward)) {
+            certifications.push(cleanAward);
+          }
+        }
       }
     }
   }

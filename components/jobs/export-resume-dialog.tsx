@@ -37,6 +37,7 @@ import {
   HelpCircle,
   AlertCircle,
   RefreshCw,
+  Pencil,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -48,6 +49,8 @@ interface ExportResumeDialogProps {
   exportConfig?: ResumeExportConfig;
   onExportConfigChange?: (config: ResumeExportConfig) => void;
   docVersion?: number | string;
+  onEdit?: () => void;
+  editLabel?: string;
 }
 
 interface RenderedPreviewPage {
@@ -126,6 +129,8 @@ export function ExportResumeDialog({
   exportConfig,
   onExportConfigChange,
   docVersion = 0,
+  onEdit,
+  editLabel = 'Edit Resume',
 }: ExportResumeDialogProps) {
   const [internalConfig, setInternalConfig] = useState<ResumeExportConfig>(
     exportConfig || DEFAULT_EXPORT_CONFIG
@@ -323,8 +328,8 @@ export function ExportResumeDialog({
                 <ChevronDown className="h-4 w-4 text-neutral-500 absolute right-3 top-2.5 pointer-events-none" />
               </div>
 
-              {/* 4 Template Thumbnails */}
-              <div className="grid grid-cols-4 gap-2 pt-1">
+              {/* Template Thumbnails */}
+              <div className="grid grid-cols-3 gap-2 pt-1">
                 {[
                   {
                     id: 'standard' as ResumeTemplateId,
@@ -344,6 +349,16 @@ export function ExportResumeDialog({
                   {
                     id: 'structured' as ResumeTemplateId,
                     name: 'Structured',
+                    recommended: false,
+                  },
+                  {
+                    id: 'executive' as ResumeTemplateId,
+                    name: 'Executive',
+                    recommended: false,
+                  },
+                  {
+                    id: 'modern' as ResumeTemplateId,
+                    name: 'Modern',
                     recommended: false,
                   },
                 ].map((tmpl) => {
@@ -384,6 +399,28 @@ export function ExportResumeDialog({
                                 <div className="w-full h-0.5 bg-neutral-300 rounded-full" />
                                 <div className="w-full h-0.5 bg-neutral-200 rounded-full" />
                               </div>
+                            </div>
+                          </>
+                        ) : tmpl.id === 'executive' ? (
+                          <>
+                            <div className="w-full h-0.5 bg-[#0A1B5C] rounded-full" />
+                            <div className="w-8 h-1 bg-neutral-400 rounded-full" />
+                            <div className="w-full h-px bg-[#0A1B5C]/40" />
+                            <div className="space-y-0.5">
+                              <div className="w-full h-0.5 bg-neutral-300 rounded-full" />
+                              <div className="w-5/6 h-0.5 bg-neutral-200 rounded-full" />
+                            </div>
+                          </>
+                        ) : tmpl.id === 'modern' ? (
+                          <>
+                            <div className="w-8 h-1 bg-[#0A1B5C] rounded-full" />
+                            <div className="flex items-center gap-1">
+                              <div className="w-0.5 h-2 bg-[#4FD1C5] rounded-full" />
+                              <div className="w-10 h-0.5 bg-neutral-400 rounded-full" />
+                            </div>
+                            <div className="space-y-0.5">
+                              <div className="w-full h-0.5 bg-neutral-300 rounded-full" />
+                              <div className="w-4/6 h-0.5 bg-neutral-200 rounded-full" />
                             </div>
                           </>
                         ) : tmpl.id === 'compact' ? (
@@ -770,8 +807,18 @@ export function ExportResumeDialog({
               )}
             </div>
 
-            {/* Bottom Centered Action Bar (Matches Jobright Screenshot) */}
-            <div className="px-5 py-3 border-t border-neutral-200/90 bg-white/95 backdrop-blur-md flex items-center justify-center shrink-0 shadow-xs z-20">
+            {/* Bottom Centered Action Bar */}
+            <div className="px-5 py-3 border-t border-neutral-200/90 bg-white/95 backdrop-blur-md flex items-center justify-center gap-3 shrink-0 shadow-xs z-20">
+              {onEdit && (
+                <button
+                  type="button"
+                  onClick={onEdit}
+                  className="h-10 px-6 rounded-full border border-[#0A1B5C] bg-white hover:bg-[#0A1B5C]/5 text-[#0A1B5C] text-xs font-bold shadow-xs flex items-center gap-2 transition-all active:scale-95"
+                >
+                  <Pencil className="h-3.5 w-3.5 text-[#0A1B5C]" />
+                  <span>{editLabel}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleDownload}

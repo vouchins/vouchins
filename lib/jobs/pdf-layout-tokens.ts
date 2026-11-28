@@ -24,7 +24,7 @@ export function getPdfLayoutTokens(
   config: ResumeExportConfig = DEFAULT_EXPORT_CONFIG
 ): PdfLayoutTokens {
   const {
-    pageSize = 'LETTER',
+    pageSize = 'A4',
     template = 'standard',
     accentColor = '#0A1B5C',
     fontSizes = DEFAULT_EXPORT_CONFIG.fontSizes,
