@@ -25,6 +25,50 @@ import { cleanJobApplyUrl, isValidJobUrl } from "@/lib/jobs/url-cleaner";
 
 export const dynamic = "force-dynamic";
 
+const JOB_LIST_COLUMNS =
+  "id, title, company_name, company_logo, location, job_type, experience_level, category, salary_range, description, requirements, external_apply_url, ai_extracted_metadata, created_at";
+
+const INSIDER_CACHE_TTL_MS = 60_000;
+let insiderCache: { expiresAt: number; countMap: Record<string, number> } | null = null;
+
+async function getCompanyInsiderCountMap(): Promise<Record<string, number>> {
+  const now = Date.now();
+  if (insiderCache && insiderCache.expiresAt > now) {
+    return insiderCache.countMap;
+  }
+
+  const countMap: Record<string, number> = {};
+  const { data: companiesData } = await supabaseAdmin
+    .from("companies")
+    .select("id, name");
+
+  if (companiesData && companiesData.length > 0) {
+    const { data: verifiedUsers } = await supabaseAdmin
+      .from("users")
+      .select("company_id")
+      .eq("is_verified", true)
+      .not("company_id", "is", null);
+
+    if (verifiedUsers) {
+      const countPerCompanyId = new Map<string, number>();
+      for (const u of verifiedUsers) {
+        if (u.company_id) {
+          countPerCompanyId.set(u.company_id, (countPerCompanyId.get(u.company_id) || 0) + 1);
+        }
+      }
+      for (const c of companiesData) {
+        const count = countPerCompanyId.get(c.id) || 0;
+        if (count > 0 && c.name) {
+          countMap[c.name.toLowerCase()] = count;
+        }
+      }
+    }
+  }
+
+  insiderCache = { expiresAt: now + INSIDER_CACHE_TTL_MS, countMap };
+  return countMap;
+}
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -74,12 +118,15 @@ export async function GET(request: Request) {
       const authCheck = await verifyJobsAccess(request);
       if (authCheck.allowed && authCheck.userId) {
         isAuthenticated = true;
-        // Fetch user registered city and affiliated company from users table
-        const { data: userData } = await supabaseAdmin
-          .from("users")
-          .select("city, company_id, company:companies(name)")
-          .eq("id", authCheck.userId)
-          .maybeSingle();
+        // Fetch user registered city/company and active resume in parallel
+        const [{ data: userData }, { row: latestResume, error: resumeErr }] = await Promise.all([
+          supabaseAdmin
+            .from("users")
+            .select("city, company_id, company:companies(name)")
+            .eq("id", authCheck.userId)
+            .maybeSingle(),
+          getActiveResumeRow(supabaseAdmin, authCheck.userId),
+        ]);
 
         if (!explicitAllLocations && !candidateLocation && userData?.city?.trim() && isValidGeographicLocation(userData.city)) {
           candidateLocation = userData.city.trim();
@@ -90,10 +137,6 @@ export async function GET(request: Request) {
           candidateCurrentCompany = userRegisteredCompany;
         }
 
-        const { row: latestResume, error: resumeErr } = await getActiveResumeRow(
-          supabaseAdmin,
-          authCheck.userId
-        );
         if (resumeErr) {
           console.error("Active resume lookup error in /api/jobs:", resumeErr);
           return NextResponse.json({ error: "Failed to load active resume" }, { status: 500 });
@@ -245,7 +288,7 @@ export async function GET(request: Request) {
     // guarantees that Search AND Location AND Company AND Skills are all honored simultaneously.
     const compoundOrGroups: string[] = [];
 
-    // Search query group
+    // Search query group (avoid full-body description ILIKE scans that cause sequential scans/timeouts)
     if (queryStr.trim()) {
       const cleanQ = queryStr.trim().replace(/["%,]/g, "");
       const words = cleanQ.split(/\s+/).filter((w) => w.length > 1);
@@ -253,7 +296,6 @@ export async function GET(request: Request) {
         `title.ilike."%${cleanQ}%"`,
         `company_name.ilike."%${cleanQ}%"`,
         `category.ilike."%${cleanQ}%"`,
-        `description.ilike."%${cleanQ}%"`,
         `requirements.ilike."%${cleanQ}%"`,
       ];
 
@@ -262,8 +304,6 @@ export async function GET(request: Request) {
         const reversedWildcard = [...words].reverse().join("%");
         searchParts.push(`title.ilike."%${orderedWildcard}%"`);
         searchParts.push(`title.ilike."%${reversedWildcard}%"`);
-        searchParts.push(`description.ilike."%${orderedWildcard}%"`);
-        searchParts.push(`requirements.ilike."%${orderedWildcard}%"`);
       }
 
       compoundOrGroups.push(searchParts.join(","));
@@ -287,10 +327,18 @@ export async function GET(request: Request) {
       compoundOrGroups.push(effectiveSkillFilter);
     }
 
+    // Work mode OR groups (added to compoundOrGroups so they are not overwritten by later .or() calls)
+    if (workModeParam === "remote") {
+      compoundOrGroups.push("location.ilike.%remote%,location.ilike.%anywhere%,location.ilike.%virtual%");
+    } else if (workModeParam === "hybrid") {
+      compoundOrGroups.push("location.ilike.%hybrid%");
+    }
+
     const buildBaseDbQuery = (withCount = false) => {
+      const countMode = isKeywordSearch || compoundOrGroups.length > 0 ? "estimated" : "exact";
       let q = supabaseAdmin
         .from("jobs")
-        .select("*", withCount ? { count: "exact" } : undefined)
+        .select(JOB_LIST_COLUMNS, withCount ? { count: countMode } : undefined)
         .eq("is_active", true);
 
       if (isAuthenticated) {
@@ -307,11 +355,7 @@ export async function GET(request: Request) {
         q = q.ilike("experience_level", `%${experienceLevel.toLowerCase()}%`);
       }
 
-      if (workModeParam === "remote") {
-        q = q.or("location.ilike.%remote%,location.ilike.%anywhere%,location.ilike.%virtual%");
-      } else if (workModeParam === "hybrid") {
-        q = q.or("location.ilike.%hybrid%");
-      } else if (workModeParam === "onsite") {
+      if (workModeParam === "onsite") {
         q = q.not("location", "ilike", "%remote%").not("location", "ilike", "%anywhere%");
       }
 
@@ -391,52 +435,11 @@ export async function GET(request: Request) {
     const liveAtsJobs: NormalizedAtsJob[] = [];
     const freehireJobs: any[] = [];
 
-    // 4. Collect company names to batch lookup verified insiders in Vouchins
-    const allCompanyNames = new Set<string>();
-    rawDbJobs.forEach((j: any) => {
-      if (j.company_name) allCompanyNames.add(j.company_name.trim());
-    });
-
-    const companyInsiderCountMap: Record<string, number> = {};
-
-    if (allCompanyNames.size > 0) {
+    // 4. Lookup cached verified insider counts in Vouchins
+    let companyInsiderCountMap: Record<string, number> = {};
+    if (rawDbJobs.length > 0) {
       try {
-        const { data: companiesData } = await supabaseAdmin
-          .from("companies")
-          .select("id, name, domain");
-
-        if (companiesData && companiesData.length > 0) {
-          const matchedCompanies = companiesData.filter((c) =>
-            Array.from(allCompanyNames).some((name) => {
-              const n1 = name.toLowerCase();
-              const n2 = c.name.toLowerCase();
-              return n1.includes(n2) || n2.includes(n1);
-            })
-          );
-
-          if (matchedCompanies.length > 0) {
-            const companyIds = matchedCompanies.map((c) => c.id);
-            const { data: verifiedUsers } = await supabaseAdmin
-              .from("users")
-              .select("company_id")
-              .in("company_id", companyIds)
-              .eq("is_verified", true);
-
-            if (verifiedUsers) {
-              const countPerCompanyId = new Map<string, number>();
-              verifiedUsers.forEach((u) => {
-                if (u.company_id) {
-                  countPerCompanyId.set(u.company_id, (countPerCompanyId.get(u.company_id) || 0) + 1);
-                }
-              });
-
-              matchedCompanies.forEach((mc) => {
-                const count = countPerCompanyId.get(mc.id) || 0;
-                companyInsiderCountMap[mc.name.toLowerCase()] = count;
-              });
-            }
-          }
-        }
+        companyInsiderCountMap = await getCompanyInsiderCountMap();
       } catch (err) {
         console.warn("Could not calculate company insider counts:", err);
       }

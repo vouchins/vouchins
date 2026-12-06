@@ -1545,6 +1545,7 @@ export function JobRecommendationsDashboard() {
       list = list.filter((j) => {
         const title = (j.title || '').toLowerCase();
         const company = (j.companyName || '').toLowerCase();
+        const category = ((j as any).category || '').toLowerCase();
         const location = (j.location || '').toLowerCase();
         const skills = (j.matchingSkills || []).map((s) => s.toLowerCase()).join(' ');
         const about = (typeof j.description === 'string' ? j.description : j.description?.about || '').toLowerCase();
@@ -1557,7 +1558,7 @@ export function JobRecommendationsDashboard() {
         const techStack = Array.isArray(j.description?.techStack)
           ? j.description.techStack.join(' ').toLowerCase()
           : '';
-        const fullJobContent = `${title} ${company} ${location} ${skills} ${about} ${reqs} ${resps} ${techStack}`;
+        const fullJobContent = `${title} ${company} ${category} ${location} ${skills} ${about} ${reqs} ${resps} ${techStack}`;
 
         // Match full phrase or all search words
         return fullJobContent.includes(q) || (qWords.length > 1 && qWords.every((w) => fullJobContent.includes(w)));
@@ -2840,7 +2841,7 @@ export function JobRecommendationsDashboard() {
 
             {/* Scrollable Job Cards List (Independently scrollable on left) */}
             <div ref={listScrollRef} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain space-y-3 pr-1.5 rounded-2xl [scrollbar-width:thin] [-webkit-overflow-scrolling:touch] touch-pan-y pb-6">
-              {(isLoadingJobs || isLoadingProfile) && dbJobs.length === 0 ? (
+              {(isLoadingJobs || isLoadingProfile) && (dbJobs.length === 0 || filteredJobs.length === 0) ? (
                 <div className="space-y-3">
                   {[1, 2, 3, 4].map((i) => (
                     <div key={i} className="p-4 rounded-2xl border border-neutral-200/80 bg-white animate-pulse">
