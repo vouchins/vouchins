@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { sendFeedbackNotificationEmail } from "@/lib/email";
 
 export async function POST(request: Request) {
   try {
@@ -49,6 +50,18 @@ export async function POST(request: Request) {
     if (error) {
       console.error("Failed to insert feedback:", error);
       throw error;
+    }
+
+    try {
+      await sendFeedbackNotificationEmail({
+        id: data?.id,
+        name: feedbackPayload.name,
+        email: feedbackPayload.email,
+        type: feedbackPayload.type,
+        message: feedbackPayload.message,
+      });
+    } catch (emailError) {
+      console.error("Failed to send feedback notification email:", emailError);
     }
 
     return NextResponse.json({ success: true, feedback: data });

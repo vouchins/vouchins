@@ -51,6 +51,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { FeedFilters, FeedPageData, FeedPost, FeedUser } from "@/lib/feed/types";
 import { PostViewBatchProvider, PostViewTracker } from "@/components/post-view-tracker";
+import { VerificationBanner } from "@/components/verification-banner";
 
 const CreatePostDialog = dynamic(
   () => import("@/components/create-post-dialog").then((mod) => mod.CreatePostDialog),
@@ -660,6 +661,14 @@ export function FeedClient({ initialUser, initialFeed, initialFilters }: FeedCli
           aria-busy={loading || loadingMore}
           className="mx-auto w-full min-w-0 max-w-2xl flex-1 space-y-4 sm:space-y-5 lg:space-y-2"
         >
+          {user && !user.is_verified && (
+            <div className="xl:hidden">
+              <VerificationBanner
+                variant="compact"
+                onVerify={() => setIsVerifyModalOpen(true)}
+              />
+            </div>
+          )}
           <section
             aria-label="Create a post"
             className="rounded-2xl border border-neutral-200/80 bg-white p-4 shadow-[0_14px_38px_-28px_rgba(31,37,87,0.55)] sm:p-5"

@@ -10,6 +10,79 @@ export const transporter = nodemailer.createTransport({
   },
 });
 
+export const FOUNDER_FEEDBACK_EMAILS = [
+  "taher@vouchins.com",
+  "ashwaq@vouchins.com",
+] as const;
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export interface FeedbackNotificationPayload {
+  id?: string;
+  name: string;
+  email: string;
+  type: string;
+  message: string;
+}
+
+export async function sendFeedbackNotificationEmail(
+  feedback: FeedbackNotificationPayload
+) {
+  if (!process.env.SES_FROM_EMAIL) {
+    throw new Error("SES_FROM_EMAIL not configured");
+  }
+
+  const safeName = escapeHtml(feedback.name);
+  const safeEmail = escapeHtml(feedback.email);
+  const safeType = escapeHtml(feedback.type);
+  const safeMessage = escapeHtml(feedback.message).replace(/\n/g, "<br />");
+  const replyTo =
+    feedback.email && feedback.email !== "anonymous@vouchins.com"
+      ? feedback.email
+      : undefined;
+
+  await transporter.sendMail({
+    from: `Vouchins <${process.env.SES_FROM_EMAIL}>`,
+    to: [...FOUNDER_FEEDBACK_EMAILS],
+    replyTo,
+    subject: `[Vouchins Feedback] ${feedback.type} - ${feedback.name}`,
+    text: [
+      `New user feedback received on Vouchins`,
+      ``,
+      `Type: ${feedback.type}`,
+      `From: ${feedback.name} (${feedback.email})`,
+      feedback.id ? `ID: ${feedback.id}` : null,
+      ``,
+      `Message:`,
+      feedback.message,
+    ]
+      .filter((line): line is string => line !== null)
+      .join("\n"),
+    html: `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; color: #1e293b; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
+        <div style="background-color: #0A1B5C; padding: 20px 24px; border-bottom: 3px solid #4FD1C5;">
+          <h2 style="margin: 0; color: #ffffff; font-size: 18px; font-weight: 700;">New User Feedback</h2>
+        </div>
+        <div style="padding: 24px; background-color: #ffffff; line-height: 1.6;">
+          <p style="margin: 0 0 8px 0; font-size: 14px;"><strong>Type:</strong> ${safeType}</p>
+          <p style="margin: 0 0 8px 0; font-size: 14px;"><strong>From:</strong> ${safeName} (${safeEmail})</p>
+          ${feedback.id ? `<p style="margin: 0 0 16px 0; font-size: 12px; color: #64748b;"><strong>Feedback ID:</strong> ${escapeHtml(feedback.id)}</p>` : ""}
+          <div style="margin-top: 16px; padding: 16px; background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 14px; color: #0f172a;">
+            ${safeMessage}
+          </div>
+        </div>
+      </div>
+    `,
+  });
+}
+
 export async function sendOtpEmail(to: string, otp: string) {
   if (!process.env.SES_FROM_EMAIL) {
     throw new Error("SES_FROM_EMAIL not configured");

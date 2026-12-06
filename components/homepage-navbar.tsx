@@ -145,6 +145,12 @@ export function HomepageNavbar() {
                 </DropdownMenuContent>
               </DropdownMenu>
               <Link
+                href="/jobs/list"
+                className="text-sm font-semibold text-neutral-600 hover:text-primary transition-colors"
+              >
+                Find Jobs
+              </Link>
+              <Link
                 href="/privacy"
                 className="text-sm font-semibold text-neutral-600 hover:text-primary transition-colors"
               >
@@ -160,12 +166,12 @@ export function HomepageNavbar() {
 
             {/* Action Buttons */}
             <div className="flex items-center space-x-2">
-              <Link href="/jobs/list">
+              <Link href="/jobs/list" className="md:hidden">
                 <Button
-                  variant="outline"
-                  className="border-[#0A1B5C]/25 text-[#0A1B5C] font-bold hover:text-[#0A1B5C] hover:bg-[#0A1B5C]/5 rounded-xl px-4 sm:px-5 transition-colors"
+                  variant="ghost"
+                  className="text-[#0A1B5C] font-bold hover:text-[#0A1B5C] hover:bg-neutral-100/80 rounded-xl px-3.5 transition-colors"
                 >
-                  Jobs
+                  Find Jobs
                 </Button>
               </Link>
               <Link href="/login">

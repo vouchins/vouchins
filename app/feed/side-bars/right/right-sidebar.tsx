@@ -17,6 +17,7 @@ import {
   InviteDialog,
   triggerNativeShare,
 } from "@/components/invite-dialog";
+import { VerificationBanner } from "@/components/verification-banner";
 import type { FeedPulse } from "@/lib/feed/types";
 
 interface RightSidebarProps {
@@ -42,6 +43,7 @@ const EMPTY_PULSE: FeedPulse = {
 export function RightSidebar({
   user,
   selectedCity,
+  onVerify,
   onAwaitingRecommendations,
   onTrendingSelect,
 }: RightSidebarProps) {
@@ -94,6 +96,10 @@ export function RightSidebar({
       aria-label="Community information"
       className="hidden w-[300px] shrink-0 flex-col gap-5 self-start pb-6 xl:flex"
     >
+      {user && !user.is_verified && (
+        <VerificationBanner variant="sidebar" onVerify={onVerify} />
+      )}
+
       <section className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-[0_14px_38px_-28px_rgba(31,37,87,0.55)]">
         <div className="mb-5 flex items-center gap-2">
           <Activity className="h-4 w-4 text-primary" />

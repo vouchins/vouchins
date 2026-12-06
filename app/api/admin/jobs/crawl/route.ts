@@ -64,7 +64,10 @@ export async function POST(request: Request) {
       excludedCompanies,
     });
 
-    return NextResponse.json(result);
+    return NextResponse.json({
+      ...result,
+      lastCrawledAt: new Date().toISOString(),
+    });
   } catch (error: any) {
     console.error('Admin manual job crawl error:', error);
     return NextResponse.json(
@@ -97,6 +100,22 @@ export async function GET() {
       // Non-fatal if table not yet migrated
     }
 
+    let lastCrawledAt: string | null = null;
+    try {
+      const { data: latestCrawledJob } = await supabaseAdmin
+        .from('jobs')
+        .select('updated_at')
+        .not('external_apply_url', 'is', null)
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (latestCrawledJob?.updated_at) {
+        lastCrawledAt = latestCrawledJob.updated_at;
+      }
+    } catch {
+      // Non-fatal if latest crawled timestamp cannot be fetched
+    }
+
     const totalCompanies = count || (companies?.length ?? 457);
     const batchSize = 10;
     const totalBatches = Math.max(1, Math.ceil(totalCompanies / batchSize));
@@ -107,6 +126,7 @@ export async function GET() {
       totalCompanies,
       batchSize,
       totalBatches,
+      lastCrawledAt,
       companies: (companies || []).map((c) => c.name),
       companiesList: (companies || []).map((c) => ({ id: c.id, name: c.name, domain: c.domain })),
       restrictedCompanies: dbRestrictedNames,

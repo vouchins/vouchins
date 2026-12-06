@@ -98,6 +98,7 @@ export function ContentImporterTab() {
   const abortCrawlRef = useRef<boolean>(false);
 
   const [restrictedCompanies, setRestrictedCompanies] = useState<string[]>([]);
+  const [lastCrawledAt, setLastCrawledAt] = useState<string | null>(null);
   const [companySearchQuery, setCompanySearchQuery] = useState("");
   const [isRestrictedPopoverOpen, setIsRestrictedPopoverOpen] = useState(false);
 
@@ -118,6 +119,9 @@ export function ContentImporterTab() {
         }
         if (Array.isArray(data.restrictedCompanies)) {
           setRestrictedCompanies(data.restrictedCompanies);
+        }
+        if (typeof data.lastCrawledAt === "string") {
+          setLastCrawledAt(data.lastCrawledAt);
         }
       })
       .catch(() => {});
@@ -289,6 +293,7 @@ export function ContentImporterTab() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to crawl jobs");
       setCrawlResult(data);
+      setLastCrawledAt(typeof data.lastCrawledAt === "string" ? data.lastCrawledAt : new Date().toISOString());
       if (typeof data.nextBatchIndex === 'number') {
         setSelectedBatchIndex(data.nextBatchIndex);
       }
@@ -424,6 +429,11 @@ export function ContentImporterTab() {
           }
 
           setCrawlResult(batchData);
+          setLastCrawledAt(
+            typeof batchData?.lastCrawledAt === "string"
+              ? batchData.lastCrawledAt
+              : new Date().toISOString()
+          );
         } else {
           completedCount++;
           setActiveJobInProgress(`Batch ${currentIdx + 1} skipped due to timeout. Proceeding to next batch...`);
@@ -561,6 +571,18 @@ export function ContentImporterTab() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start lg:self-center shrink-0">
+          <span className="px-3 py-1.5 rounded-xl bg-neutral-100/90 border border-neutral-200 text-neutral-700 font-semibold text-xs flex items-center gap-1.5 shadow-2xs">
+            <Clock className="h-3.5 w-3.5 text-neutral-500" />
+            Last crawled at:{" "}
+            <span className="font-bold text-neutral-900">
+              {lastCrawledAt
+                ? new Date(lastCrawledAt).toLocaleString([], {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })
+                : "Never"}
+            </span>
+          </span>
           <span className="px-3 py-1.5 rounded-xl bg-neutral-100/90 border border-neutral-200 text-neutral-700 font-semibold text-xs flex items-center gap-1.5 shadow-2xs">
             <Building2 className="h-3.5 w-3.5 text-neutral-500" />
             {batchInfo.batchSize} per batch
