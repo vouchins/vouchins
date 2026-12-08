@@ -215,4 +215,60 @@ describe('Campaigns Admin API Endpoint', () => {
     const json = await response.json();
     expect(json.success).toBe(true);
   });
+
+  it('should default sender to connect@vouchins.com and support taher@vouchins.com, CC, and BCC', async () => {
+    mockThen
+      .mockImplementationOnce((resolve) => resolve({ data: { id: 'campaign-3', title: 'Update' }, error: null }))
+      .mockImplementationOnce((resolve) => resolve({
+        data: [
+          { id: 'user-1', email: 'user1@vouchins.com', full_name: 'Jane Doe' },
+        ],
+        error: null,
+      }))
+      .mockImplementationOnce((resolve) => resolve({ data: { id: 'campaign-3', sent_count: 1 }, error: null }));
+
+    const request = new Request('http://localhost/api/admin/campaigns', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: 'Update',
+        body: '<p>Check out jobs</p>',
+        targetType: 'email',
+        recipientGroupId: 'default_all',
+        recipientGroupName: 'All Users',
+        status: 'sent',
+        fromEmail: 'taher@vouchins.com',
+        ccEmails: 'ashwaq@vouchins.com, user1@vouchins.com',
+        bccEmails: 'connect@vouchins.com',
+      }),
+    });
+
+    const response = await POST(request);
+    expect(response.status).toBe(200);
+    expect(mockSendMail).toHaveBeenCalledTimes(1);
+    const mailOptions = mockSendMail.mock.calls[0][0];
+    expect(mailOptions.from).toBe('Vouchins <taher@vouchins.com>');
+    expect(mailOptions.to).toBe('user1@vouchins.com');
+    expect(mailOptions.cc).toEqual(['ashwaq@vouchins.com']);
+    expect(mailOptions.bcc).toEqual(['connect@vouchins.com']);
+  });
+
+  it('should reject invalid CC or BCC email addresses with 400', async () => {
+    const request = new Request('http://localhost/api/admin/campaigns', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: 'Test',
+        body: 'Body',
+        targetType: 'email',
+        recipientGroupId: 'default_all',
+        recipientGroupName: 'All Users',
+        status: 'draft',
+        ccEmails: 'not-an-email',
+      }),
+    });
+
+    const response = await POST(request);
+    expect(response.status).toBe(400);
+    const json = await response.json();
+    expect(json.error).toContain('Invalid CC email format');
+  });
 });

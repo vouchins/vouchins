@@ -65,6 +65,12 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { toast } from "sonner";
+import {
+  CAMPAIGN_SENDER_EMAILS,
+  DEFAULT_CAMPAIGN_SENDER_EMAIL,
+  parseCampaignEmailList,
+  resolveCampaignSenderEmail,
+} from "@/lib/marketing/campaign-email-options";
 
 interface UserGroup {
   id: string;
@@ -83,6 +89,9 @@ interface Campaign {
   target_type: "email" | "notification";
   recipient_group_id: string;
   recipient_group_name: string;
+  from_email?: string | null;
+  cc_emails?: string[] | null;
+  bcc_emails?: string[] | null;
   status: "draft" | "scheduled" | "pending_approval" | "rejected" | "sending" | "sent" | "failed";
   sent_count: number;
   scheduled_at?: string | null;
@@ -111,8 +120,11 @@ const EMAIL_TEMPLATES = {
 <ul style="padding-left: 20px; color: #475569;">
   <li style="margin-bottom: 8px;"><strong>Complete Your Profile:</strong> Add your experience and link your public profiles to build trust.</li>
   <li style="margin-bottom: 8px;"><strong>Vouch for Colleagues:</strong> Exchange vouches with coworkers to enhance your profile's credibility.</li>
-  <li style="margin-bottom: 8px;"><strong>Browse Opportunities:</strong> Check our jobs section to find companies hiring in your network.</li>
+  <li style="margin-bottom: 8px;"><strong>Browse Opportunities:</strong> Check our <a href="https://www.vouchins.com/jobs" style="color: #0A1B5C; font-weight: 600; text-decoration: underline;">Jobs Board</a> to find companies hiring in your network.</li>
 </ul>
+<div style="margin: 24px 0;">
+  <a href="https://www.vouchins.com/jobs" style="display: inline-block; background-color: #0A1B5C; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 14px; padding: 12px 22px; border-radius: 8px;">Explore Open Jobs</a>
+</div>
 <p>If you have any questions or feedback, just reply to this email.</p>
 <p style="margin-top: 24px;">Best regards,<br/><strong>The Vouchins Team</strong></p>`,
   },
@@ -125,8 +137,11 @@ const EMAIL_TEMPLATES = {
 <ul style="padding-left: 20px; color: #475569;">
   <li style="margin-bottom: 8px;"><strong>Improved Navigation:</strong> We updated our navigation panel so you can jump between posts, jobs, and admin sections faster.</li>
   <li style="margin-bottom: 8px;"><strong>Network Growth:</strong> Verified members from over 15 new companies joined this week, expanding our collective reach.</li>
-  <li style="margin-bottom: 8px;"><strong>Active Job Boards:</strong> New positions in Engineering, Product, and Sales have been posted by our partners.</li>
+  <li style="margin-bottom: 8px;"><strong>Active Job Boards:</strong> New positions in Engineering, Product, and Sales have been posted by our partners. <a href="https://www.vouchins.com/jobs" style="color: #0A1B5C; font-weight: 600; text-decoration: underline;">Browse matching jobs</a>.</li>
 </ul>
+<div style="margin: 24px 0;">
+  <a href="https://www.vouchins.com/jobs" style="display: inline-block; background-color: #0A1B5C; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 14px; padding: 12px 22px; border-radius: 8px;">View Jobs on Vouchins</a>
+</div>
 <p>Keep your profile updated to stay visible to potential recruiters!</p>
 <p style="margin-top: 24px;">Best regards,<br/><strong>The Vouchins Team</strong></p>`,
   },
@@ -138,6 +153,23 @@ const EMAIL_TEMPLATES = {
 <p>Please be advised that we will be performing routine database optimization on <strong>Sunday between 2:00 AM and 2:30 AM UTC</strong>.</p>
 <p>During this brief window, you might experience temporary intermittent connection delays when accessing the feed or messaging. All features will remain fully functional immediately afterwards.</p>
 <p>We appreciate your patience as we continue to scale the infrastructure.</p>
+<p style="margin-top: 24px;">Best regards,<br/><strong>The Vouchins Team</strong></p>`,
+  },
+  verification: {
+    name: "Verification Reminder",
+    subject: "Verify your Vouchins profile to unlock full access",
+    html: `<p>Hi {name},</p>
+<h3 style="color: #0f172a; font-weight: 800; font-size: 18px; margin-top: 24px;">Complete Your Profile Verification</h3>
+<p>You are one step away from unlocking the full Vouchins experience. Verifying your corporate email builds trust across the community and gives you access to:</p>
+<ul style="padding-left: 20px; color: #475569;">
+  <li style="margin-bottom: 8px;"><strong>Verified Badge:</strong> Stand out to peers, hiring teams, and recruiters with a verified company badge.</li>
+  <li style="margin-bottom: 8px;"><strong>Colleague Vouches:</strong> Request and exchange trusted vouches with coworkers.</li>
+  <li style="margin-bottom: 8px;"><strong>Matching Jobs:</strong> Discover curated roles tailored to your profile on our <a href="https://www.vouchins.com/jobs" style="color: #0A1B5C; font-weight: 600; text-decoration: underline;">Jobs Board</a>.</li>
+</ul>
+<div style="margin: 24px 0;">
+  <a href="https://www.vouchins.com/verify-email" style="display: inline-block; background-color: #0A1B5C; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 14px; padding: 12px 22px; border-radius: 8px;">Verify Your Account Now</a>
+</div>
+<p>It only takes a minute to verify your email. If you need any help, just reply to this email.</p>
 <p style="margin-top: 24px;">Best regards,<br/><strong>The Vouchins Team</strong></p>`,
   },
 };
@@ -167,6 +199,9 @@ export function CampaignsTab() {
   const [campaignTargetType, setCampaignTargetType] = useState<"email" | "notification">("email");
   const [campaignGroupId, setCampaignGroupId] = useState("");
   const [manualEmails, setManualEmails] = useState("");
+  const [fromEmail, setFromEmail] = useState<string>(DEFAULT_CAMPAIGN_SENDER_EMAIL);
+  const [ccEmails, setCcEmails] = useState("");
+  const [bccEmails, setBccEmails] = useState("");
   const [sendMode, setSendMode] = useState<"now" | "schedule">("now");
   const [scheduledDate, setScheduledDate] = useState("");
   const [scheduledTime, setScheduledTime] = useState("");
@@ -181,6 +216,9 @@ export function CampaignsTab() {
     setCampaignTargetType("email");
     setCampaignGroupId("");
     setManualEmails("");
+    setFromEmail(DEFAULT_CAMPAIGN_SENDER_EMAIL);
+    setCcEmails("");
+    setBccEmails("");
     setSendMode("now");
     setScheduledDate("");
     setScheduledTime("");
@@ -195,6 +233,9 @@ export function CampaignsTab() {
     setCampaignTargetType(campaign.target_type);
     setCampaignGroupId(campaign.recipient_group_id);
     setManualEmails(campaign.recipient_group_id === "manual_emails" ? campaign.recipient_group_name : "");
+    setFromEmail(resolveCampaignSenderEmail(campaign.from_email));
+    setCcEmails((campaign.cc_emails || []).join(", "));
+    setBccEmails((campaign.bcc_emails || []).join(", "));
     if (campaign.scheduled_at) {
       const scheduled = new Date(campaign.scheduled_at);
       setSendMode("schedule");
@@ -216,6 +257,9 @@ export function CampaignsTab() {
     setCampaignTargetType(campaign.target_type);
     setCampaignGroupId(campaign.recipient_group_id);
     setManualEmails(campaign.recipient_group_id === "manual_emails" ? campaign.recipient_group_name : "");
+    setFromEmail(resolveCampaignSenderEmail(campaign.from_email));
+    setCcEmails((campaign.cc_emails || []).join(", "));
+    setBccEmails((campaign.bcc_emails || []).join(", "));
     setSendMode("now");
     setScheduledDate("");
     setScheduledTime("");
@@ -404,6 +448,23 @@ export function CampaignsTab() {
       recipientGroupName = recipientGroup.name;
     }
 
+    let parsedCcEmails: string[] = [];
+    let parsedBccEmails: string[] = [];
+    if (campaignTargetType === "email") {
+      const ccResult = parseCampaignEmailList(ccEmails);
+      if (ccResult.invalid.length > 0) {
+        toast.error(`Invalid CC email format: ${ccResult.invalid.join(", ")}`);
+        return;
+      }
+      const bccResult = parseCampaignEmailList(bccEmails);
+      if (bccResult.invalid.length > 0) {
+        toast.error(`Invalid BCC email format: ${bccResult.invalid.join(", ")}`);
+        return;
+      }
+      parsedCcEmails = ccResult.emails;
+      parsedBccEmails = bccResult.emails;
+    }
+
     setSubmittingCampaign(true);
     try {
       const scheduledAt = statusToSet === "scheduled"
@@ -416,9 +477,19 @@ export function CampaignsTab() {
           id: editingCampaignId, title: campaignTitle, body: finalBody,
           target_type: campaignTargetType, recipient_group_id: campaignGroupId,
           recipient_group_name: recipientGroupName, scheduled_at: scheduledAt, status: statusToSet,
+          ...(campaignTargetType === "email" ? {
+            from_email: fromEmail,
+            cc_emails: parsedCcEmails,
+            bcc_emails: parsedBccEmails,
+          } : {}),
         } : {
           title: campaignTitle, body: finalBody, targetType: campaignTargetType,
           recipientGroupId: campaignGroupId, recipientGroupName, status: statusToSet, scheduledAt,
+          ...(campaignTargetType === "email" ? {
+            fromEmail,
+            ccEmails: parsedCcEmails,
+            bccEmails: parsedBccEmails,
+          } : {}),
         }),
       });
 
@@ -1019,6 +1090,7 @@ export function CampaignsTab() {
                       <SelectItem value="welcome" className="text-xs py-2">Welcome Onboarding Email</SelectItem>
                       <SelectItem value="update" className="text-xs py-2">Weekly Platform Update</SelectItem>
                       <SelectItem value="announcement" className="text-xs py-2">Important Announcement Notice</SelectItem>
+                      <SelectItem value="verification" className="text-xs py-2">Verification Reminder (Unverified Users)</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -1086,6 +1158,46 @@ export function CampaignsTab() {
                   onChange={(e) => setManualEmails(e.target.value)}
                   className="h-10 rounded-lg border-neutral-200 text-xs"
                 />
+              </div>
+            )}
+
+            {campaignTargetType === "email" && (
+              <div className="grid gap-4 md:grid-cols-3 rounded-xl border border-neutral-200 bg-neutral-50/40 p-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="sender-email-select" className="text-xs font-bold text-neutral-700">Send From Email</Label>
+                  <Select value={fromEmail} onValueChange={setFromEmail}>
+                    <SelectTrigger id="sender-email-select" className="h-10 rounded-lg border-neutral-200 bg-white text-xs">
+                      <SelectValue placeholder="Select sender email..." />
+                    </SelectTrigger>
+                    <SelectContent className="bg-white border shadow-md">
+                      {CAMPAIGN_SENDER_EMAILS.map((sender) => (
+                        <SelectItem key={sender.email} value={sender.email} className="text-xs py-2">
+                          {sender.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="campaign-cc-emails" className="text-xs font-bold text-neutral-700">CC (comma separated, optional)</Label>
+                  <Input
+                    id="campaign-cc-emails"
+                    placeholder="e.g. taher@vouchins.com, team@vouchins.com"
+                    value={ccEmails}
+                    onChange={(e) => setCcEmails(e.target.value)}
+                    className="h-10 rounded-lg border-neutral-200 bg-white text-xs"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="campaign-bcc-emails" className="text-xs font-bold text-neutral-700">BCC (comma separated, optional)</Label>
+                  <Input
+                    id="campaign-bcc-emails"
+                    placeholder="e.g. ashwaq@vouchins.com"
+                    value={bccEmails}
+                    onChange={(e) => setBccEmails(e.target.value)}
+                    className="h-10 rounded-lg border-neutral-200 bg-white text-xs"
+                  />
+                </div>
               </div>
             )}
 
@@ -1338,7 +1450,7 @@ export function CampaignsTab() {
                     />
                   </div>
                   <div style={{ backgroundColor: "#f8fafc", padding: "24px", textAlign: "center", borderTop: "1px solid #f1f5f9", fontSize: "11px", color: "#94a3b8", fontWeight: "500" }}>
-                    {campaignGroupId === "manual_emails" ? <p style={{ margin: "0 0 8px" }}><span style={{ color: "#475569" }}>How it works</span> &middot; <span style={{ color: "#475569" }}>Blogs</span></p> : <><p style={{ margin: "0 0 8px 0", color: "#64748b" }}>You’re receiving this email because you’re a member of the Vouchins community.</p><p style={{ margin: "0 0 8px" }}><span style={{ color: "#475569" }}>Manage email preferences</span> &middot; <span style={{ color: "#475569" }}>Unsubscribe</span> &middot; <span style={{ color: "#475569" }}>Privacy Policy</span></p></>}
+                    {campaignGroupId === "manual_emails" ? <p style={{ margin: "0 0 8px" }}><span style={{ color: "#0A1B5C", fontWeight: 600 }}>Browse Jobs</span> &middot; <span style={{ color: "#475569" }}>How it works</span> &middot; <span style={{ color: "#475569" }}>Blogs</span></p> : <><p style={{ margin: "0 0 8px 0", color: "#64748b" }}>You’re receiving this email because you’re a member of the Vouchins community.</p><p style={{ margin: "0 0 8px" }}><span style={{ color: "#0A1B5C", fontWeight: 600 }}>Browse Jobs</span> &middot; <span style={{ color: "#475569" }}>Manage email preferences</span> &middot; <span style={{ color: "#475569" }}>Unsubscribe</span> &middot; <span style={{ color: "#475569" }}>Privacy Policy</span></p></>}
                     <p style={{ margin: "0" }}>&copy; 2026 Vouchins. All rights reserved.</p>
                   </div>
                 </div>

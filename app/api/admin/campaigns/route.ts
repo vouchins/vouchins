@@ -5,6 +5,7 @@ import { getTargetNotificationEmail } from "@/lib/email-notifications";
 import { getMarketingPrincipal } from "@/lib/marketing/auth";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { campaignEmailFooter, emailPreferenceUrls, getUnsubscribedCampaignEmails, normalizeCampaignEmail } from "@/lib/marketing/email-preferences";
+import { parseCampaignEmailList, resolveCampaignSenderEmail } from "@/lib/marketing/campaign-email-options";
 export async function GET() {
   try {
     const principal = await getMarketingPrincipal();
@@ -35,11 +36,43 @@ export async function POST(req: Request) {
     if (auth.response) return auth.response;
     const { user } = auth;
 
-    const { title, body, targetType, recipientGroupId, recipientGroupName, status, scheduledAt } = await req.json();
+    const {
+      title,
+      body,
+      targetType,
+      recipientGroupId,
+      recipientGroupName,
+      status,
+      scheduledAt,
+      fromEmail,
+      from_email,
+      ccEmails,
+      cc_emails,
+      bccEmails,
+      bcc_emails,
+    } = await req.json();
 
     if (!title || !body || !targetType || !recipientGroupId || !recipientGroupName) {
       return NextResponse.json({ error: "Missing required campaign fields" }, { status: 400 });
     }
+
+    const parsedCc = parseCampaignEmailList(ccEmails ?? cc_emails);
+    if (parsedCc.invalid.length > 0) {
+      return NextResponse.json(
+        { error: `Invalid CC email format: ${parsedCc.invalid.join(", ")}` },
+        { status: 400 }
+      );
+    }
+
+    const parsedBcc = parseCampaignEmailList(bccEmails ?? bcc_emails);
+    if (parsedBcc.invalid.length > 0) {
+      return NextResponse.json(
+        { error: `Invalid BCC email format: ${parsedBcc.invalid.join(", ")}` },
+        { status: 400 }
+      );
+    }
+
+    const resolvedFromEmail = resolveCampaignSenderEmail(fromEmail ?? from_email);
 
     const parsedScheduledAt = typeof scheduledAt === "string" && scheduledAt.trim() ? new Date(scheduledAt) : null;
     const isScheduled = status === "scheduled";
@@ -47,21 +80,46 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "A valid scheduled date/time is required" }, { status: 400 });
     }
 
-    // Create campaign record
-    const { data: campaign, error: createError } = await supabaseAdmin
+    const baseCampaignPayload = {
+      title: title.trim(),
+      body: body.trim(),
+      target_type: targetType,
+      recipient_group_id: recipientGroupId,
+      recipient_group_name: recipientGroupName,
+      status: isScheduled ? "scheduled" : status === "sent" ? "sending" : "draft",
+      scheduled_at: parsedScheduledAt?.toISOString() || null,
+      created_by: user.id,
+    };
+
+    const extendedCampaignPayload =
+      targetType === "email"
+        ? {
+            ...baseCampaignPayload,
+            from_email: resolvedFromEmail,
+            cc_emails: parsedCc.emails,
+            bcc_emails: parsedBcc.emails,
+          }
+        : baseCampaignPayload;
+
+    // Create campaign record (fall back if migration columns are not yet applied)
+    let { data: campaign, error: createError } = await supabaseAdmin
       .from("campaigns")
-      .insert({
-        title: title.trim(),
-        body: body.trim(),
-        target_type: targetType,
-        recipient_group_id: recipientGroupId,
-        recipient_group_name: recipientGroupName,
-        status: isScheduled ? "scheduled" : status === "sent" ? "sending" : "draft",
-        scheduled_at: parsedScheduledAt?.toISOString() || null,
-        created_by: user.id,
-      })
+      .insert(extendedCampaignPayload)
       .select()
       .single();
+
+    if (
+      createError &&
+      (createError.code === "42703" || createError.message?.includes("from_email") || createError.message?.includes("cc_emails"))
+    ) {
+      const retry = await supabaseAdmin
+        .from("campaigns")
+        .insert(baseCampaignPayload)
+        .select()
+        .single();
+      campaign = retry.data;
+      createError = retry.error;
+    }
 
     if (createError) throw createError;
 
@@ -310,9 +368,14 @@ export async function POST(req: Request) {
         `;
 
         try {
+          const normalizedTarget = normalizeCampaignEmail(targetEmail);
+          const ccForRecipient = parsedCc.emails.filter((email) => email !== normalizedTarget);
+          const bccForRecipient = parsedBcc.emails.filter((email) => email !== normalizedTarget);
           await transporter.sendMail({
-            from: `Vouchins <${sesFromEmail}>`,
+            from: `Vouchins <${resolvedFromEmail}>`,
             to: targetEmail,
+            ...(ccForRecipient.length > 0 ? { cc: ccForRecipient } : {}),
+            ...(bccForRecipient.length > 0 ? { bcc: bccForRecipient } : {}),
             subject: personalizedSubject,
             html: formattedHtml,
             headers: targetUser.id

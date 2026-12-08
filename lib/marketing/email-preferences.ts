@@ -42,13 +42,13 @@ export function campaignEmailFooter(email: string, userId?: string | null) {
   const { base, preferencesUrl, unsubscribeUrl } = emailPreferenceUrls(email, userId);
   if (!userId) {
     return `<div style="background-color:#f8fafc;padding:24px;text-align:center;border-top:1px solid #f1f5f9;font-size:11px;color:#94a3b8;font-weight:500;">
-      <p style="margin:0 0 8px;"><a href="${base}/how-it-works" style="color:#475569;">How it works</a> &middot; <a href="${base}/blog" style="color:#475569;">Blogs</a></p>
+      <p style="margin:0 0 8px;"><a href="${base}/jobs" style="color:#0A1B5C;font-weight:600;">Browse Jobs</a> &middot; <a href="${base}/how-it-works" style="color:#475569;">How it works</a> &middot; <a href="${base}/blog" style="color:#475569;">Blogs</a></p>
       <p style="margin:0;">&copy; 2026 Vouchins. All rights reserved.</p>
     </div>`;
   }
   return `<div style="background-color:#f8fafc;padding:24px;text-align:center;border-top:1px solid #f1f5f9;font-size:11px;color:#94a3b8;font-weight:500;">
     <p style="margin:0 0 8px;color:#64748b;">You’re receiving this email because you’re a member of the Vouchins community.</p>
-    <p style="margin:0 0 8px;"><a href="${preferencesUrl}" style="color:#475569;">Manage email preferences</a> &middot; <a href="${unsubscribeUrl}" style="color:#475569;">Unsubscribe</a> &middot; <a href="${base}/privacy" style="color:#475569;">Privacy Policy</a></p>
+    <p style="margin:0 0 8px;"><a href="${base}/jobs" style="color:#0A1B5C;font-weight:600;">Browse Jobs</a> &middot; <a href="${preferencesUrl}" style="color:#475569;">Manage email preferences</a> &middot; <a href="${unsubscribeUrl}" style="color:#475569;">Unsubscribe</a> &middot; <a href="${base}/privacy" style="color:#475569;">Privacy Policy</a></p>
     <p style="margin:0;">&copy; 2026 Vouchins. All rights reserved.</p>
   </div>`;
 }

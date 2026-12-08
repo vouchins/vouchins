@@ -2,6 +2,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { transporter } from "@/lib/email";
 import { getTargetNotificationEmail } from "@/lib/email-notifications";
 import { campaignEmailFooter, emailPreferenceUrls, getUnsubscribedCampaignEmails, normalizeCampaignEmail } from "@/lib/marketing/email-preferences";
+import { parseCampaignEmailList, resolveCampaignSenderEmail } from "@/lib/marketing/campaign-email-options";
 
 async function recipients(groupId: string, groupName: string) {
   if (groupId === "manual_emails") {
@@ -85,9 +86,15 @@ export async function deliverApprovedCampaign(campaignId: string, actorId: strin
       const logoUrl = (appUrl.includes("localhost") || appUrl.includes("127.0.0.1"))
         ? "https://raw.githubusercontent.com/vouchins/vouchins/main/public/images/logo.png"
         : `${appUrl}/images/logo.png`;
+      const senderEmail = resolveCampaignSenderEmail(campaign.from_email);
+      const { emails: ccEmails } = parseCampaignEmailList(campaign.cc_emails);
+      const { emails: bccEmails } = parseCampaignEmailList(campaign.bcc_emails);
 
       for (const { user, to } of eligibleTargets) {
         if (!to) continue;
+        const normalizedTo = normalizeCampaignEmail(to);
+        const ccForRecipient = ccEmails.filter((email) => email !== normalizedTo);
+        const bccForRecipient = bccEmails.filter((email) => email !== normalizedTo);
         const headers = user.id
           ? { "List-Unsubscribe": `<${emailPreferenceUrls(to, user.id).unsubscribeUrl}>` }
           : undefined;
@@ -107,8 +114,10 @@ export async function deliverApprovedCampaign(campaignId: string, actorId: strin
         `;
 
         await transporter.sendMail({
-          from: `Vouchins <${process.env.SES_FROM_EMAIL}>`,
+          from: `Vouchins <${senderEmail}>`,
           to,
+          ...(ccForRecipient.length > 0 ? { cc: ccForRecipient } : {}),
+          ...(bccForRecipient.length > 0 ? { bcc: bccForRecipient } : {}),
           subject: personalize(campaign.title, user.full_name),
           html: formattedHtml,
           headers,
