@@ -13,11 +13,12 @@ describeIf('Entitlements Postgres Integration & Concurrency', () => {
   const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL)!;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-  const admin = createClient(url, serviceKey);
+  let admin: ReturnType<typeof createClient<any>>;
 
   let testUserId = '';
 
   beforeAll(async () => {
+    admin = createClient(url, serviceKey);
     const { data: user } = await admin
       .from('users')
       .select('id')

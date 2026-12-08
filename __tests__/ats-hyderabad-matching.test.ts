@@ -2,6 +2,67 @@
  * @jest-environment node
  */
 
+jest.mock('@/lib/jobs/auth-guard', () => ({
+  verifyJobsAccess: jest.fn().mockResolvedValue({ allowed: false, userId: null }),
+}));
+
+jest.mock('@/lib/supabase/admin', () => {
+  const now = Date.now();
+  const companies = ['Oracle', 'Microsoft', 'ServiceNow', 'Salesforce', 'Uber', 'Adobe', 'Qualcomm', 'Atlassian', 'Stripe', 'Google'];
+  const mockJobs = companies.map((company, idx) => ({
+    id: `hyd-job-${idx + 1}`,
+    title: idx % 2 === 0 ? 'Senior Java Backend Engineer' : 'Staff Software Engineer (Spring Boot)',
+    company_name: company,
+    company_logo: '',
+    location: idx < 8 ? 'Hyderabad, India (Hybrid)' : 'Hyderabad, India',
+    job_type: 'Full-time',
+    experience_level: 'Senior',
+    category: 'Engineering',
+    salary_range: '₹35L - ₹55L',
+    description: 'Build distributed Java, Spring Boot, MySQL, SQL, REST APIs, and Python microservices in Hyderabad.',
+    requirements: 'Java, Spring Boot, Hibernate, JDBC, MySQL, SQL, REST APIs, Python, Data Structures, DBMS',
+    external_apply_url: `https://${company.toLowerCase()}.com/careers/job-${idx + 1}`,
+    ai_extracted_metadata: null,
+    created_at: new Date(now - idx * 3600 * 1000).toISOString(),
+  }));
+
+  const createBuilder = (table: string) => {
+    let orFilter = '';
+    const builder: any = {
+      select: () => builder,
+      eq: () => builder,
+      neq: () => builder,
+      not: () => builder,
+      gte: () => builder,
+      ilike: () => builder,
+      or: (clause: string) => {
+        orFilter = clause;
+        return builder;
+      },
+      order: () => builder,
+      range: () => builder,
+      limit: () => builder,
+      maybeSingle: async () => ({ data: null, error: null }),
+      then: (resolve: any) => {
+        if (table === 'jobs') {
+          const rows = orFilter.includes('hybrid')
+            ? mockJobs.filter((j) => j.location.toLowerCase().includes('hybrid'))
+            : mockJobs;
+          return Promise.resolve({ data: rows, error: null, count: rows.length }).then(resolve);
+        }
+        return Promise.resolve({ data: [], error: null, count: 0 }).then(resolve);
+      },
+    };
+    return builder;
+  };
+
+  return {
+    supabaseAdmin: {
+      from: (table: string) => createBuilder(table),
+    },
+  };
+});
+
 import { GET } from '@/app/api/jobs/route';
 import { clearAtsBoardCache } from '@/lib/jobs/ats-client';
 

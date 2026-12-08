@@ -2,6 +2,93 @@
  * @jest-environment node
  */
 
+jest.mock('@/lib/jobs/auth-guard', () => ({
+  verifyJobsAccess: jest.fn().mockResolvedValue({ allowed: false, userId: null }),
+}));
+
+jest.mock('@/lib/supabase/admin', () => {
+  const now = Date.now();
+  const mockJobs = [
+    {
+      id: 'fe-1',
+      title: 'Senior Frontend Engineer (React / TypeScript)',
+      company_name: 'Oracle',
+      company_logo: '',
+      location: 'Hyderabad, India',
+      job_type: 'Full-time',
+      experience_level: 'Senior',
+      category: 'Engineering',
+      salary_range: '₹35L - ₹50L',
+      description: 'Lead React and TypeScript frontend architecture for cloud products in Hyderabad.',
+      requirements: 'React, TypeScript, Next.js, JavaScript',
+      external_apply_url: 'https://oracle.com/careers/fe-1',
+      ai_extracted_metadata: null,
+      created_at: new Date(now - 1000 * 60 * 30).toISOString(),
+    },
+    {
+      id: 'fe-2',
+      title: 'Staff Frontend Engineer (React / TypeScript)',
+      company_name: 'ServiceNow',
+      company_logo: '',
+      location: 'Hyderabad, India',
+      job_type: 'Full-time',
+      experience_level: 'Senior',
+      category: 'Engineering',
+      salary_range: '₹40L - ₹60L',
+      description: 'Build high-performance React and TypeScript web applications in Hyderabad.',
+      requirements: 'React, TypeScript, Next.js, System Design',
+      external_apply_url: 'https://servicenow.com/careers/fe-2',
+      ai_extracted_metadata: null,
+      created_at: new Date(now - 1000 * 60 * 60 * 3).toISOString(),
+    },
+    {
+      id: 'fe-3',
+      title: 'Senior Frontend Engineer - React & TypeScript',
+      company_name: 'Uber',
+      company_logo: '',
+      location: 'Hyderabad, India',
+      job_type: 'Full-time',
+      experience_level: 'Senior',
+      category: 'Engineering',
+      salary_range: '₹38L - ₹55L',
+      description: 'Architect React and TypeScript design systems and web apps in Hyderabad.',
+      requirements: 'React, TypeScript',
+      external_apply_url: 'https://uber.com/careers/fe-3',
+      ai_extracted_metadata: null,
+      created_at: new Date(now - 1000 * 60 * 60 * 8).toISOString(),
+    },
+  ];
+
+  const createBuilder = (table: string) => {
+    const builder: any = {
+      select: () => builder,
+      eq: () => builder,
+      neq: () => builder,
+      not: () => builder,
+      gte: () => builder,
+      ilike: () => builder,
+      or: () => builder,
+      order: () => builder,
+      range: () => builder,
+      limit: () => builder,
+      maybeSingle: async () => ({ data: null, error: null }),
+      then: (resolve: any) =>
+        Promise.resolve(
+          table === 'jobs'
+            ? { data: mockJobs, error: null, count: mockJobs.length }
+            : { data: [], error: null, count: 0 }
+        ).then(resolve),
+    };
+    return builder;
+  };
+
+  return {
+    supabaseAdmin: {
+      from: (table: string) => createBuilder(table),
+    },
+  };
+});
+
 import {
   evaluateJobMatch,
   detectRoleDomain,

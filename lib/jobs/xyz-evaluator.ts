@@ -278,9 +278,9 @@ export function evaluateResumeHeuristically(
   // Calculate Pillar Scores
   const metricRatio = totalBullets > 0 ? metricRichBullets / totalBullets : 0;
   const weakRatio = totalBullets > 0 ? Math.min(1, weakVerbCount / totalBullets) : 0;
-  const normalizedMetricCoverage = Math.min(1, metricRatio / 0.65);
+  const normalizedMetricCoverage = Math.min(1, metricRatio / 0.85);
   const rawImpact = totalBullets > 0
-    ? Math.round(56 + normalizedMetricCoverage * 26 + (1 - weakRatio) * 18)
+    ? Math.round(52 + normalizedMetricCoverage * 30 + (1 - weakRatio) * 18)
     : 45;
   const impactScore = Math.min(100, Math.max(30, rawImpact));
 
@@ -1508,7 +1508,15 @@ export function parseRawTextToDocument(rawText: string): ResumeDocument {
                 lineTitle = pipeParts.slice(1).join(' | ');
               }
             }
-          } else if (/\s+-\s+/.test(cleanPrefix)) {
+          } else if (
+            /\s+-\s+/.test(cleanPrefix) &&
+            !(
+              TITLE_KEYWORD_REGEX.test(cleanPrefix.split(/\s+-\s+/)[0] || '') &&
+              /^(?:I{1,4}|IV|V|L?\d+|Level\s*\d+|Intern|Trainee)$/i.test(
+                (cleanPrefix.split(/\s+-\s+/)[1] || '').trim()
+              )
+            )
+          ) {
             const dashParts = cleanPrefix
               .replace(/\(\s*$/, '')
               .split(/\s+-\s+/)
