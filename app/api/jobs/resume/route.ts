@@ -204,6 +204,7 @@ export async function GET(request: Request) {
             if (fresh?.targetRole) {
               evaluation.targetRole = fresh.targetRole;
             }
+            evaluation.missingDetails = fresh?.missingDetails || [];
             if (fresh?.detectedSeniority) {
               evaluation.detectedSeniority = fresh.detectedSeniority;
             }

@@ -735,6 +735,7 @@ export async function evaluateResumeAI(options: AIEvaluationOptions): Promise<{
       detectedSeniority: heuristic.detectedSeniority || baseEval.detectedSeniority,
       targetRole: (doc.experience?.[0]?.roleTitle ? heuristic.targetRole : (baseEval.targetRole || heuristic.targetRole)),
       missingKeywords: baseEval.missingKeywords?.length ? baseEval.missingKeywords : heuristic.missingKeywords,
+      missingDetails: heuristic.missingDetails,
       jobMatchVectors: baseEval.jobMatchVectors || heuristic.jobMatchVectors,
     };
   };

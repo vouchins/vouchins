@@ -3,6 +3,7 @@ import {
   WorkExperienceItem,
   ResumeEvaluation,
   ResumeSuggestion,
+  MissingDetailItem,
   JobMatchVectors,
   PillarScores,
 } from './types';
@@ -275,11 +276,12 @@ export function evaluateResumeHeuristically(
   }
 
   // Calculate Pillar Scores
-  const metricRatio = totalBullets > 0 ? metricRichBullets / totalBullets : 0.5;
-  const weakRatio = totalBullets > 0 ? weakVerbCount / totalBullets : 0;
+  const metricRatio = totalBullets > 0 ? metricRichBullets / totalBullets : 0;
+  const weakRatio = totalBullets > 0 ? Math.min(1, weakVerbCount / totalBullets) : 0;
+  const normalizedMetricCoverage = Math.min(1, metricRatio / 0.65);
   const rawImpact = totalBullets > 0
-    ? Math.round(40 + (metricRatio * 50) + ((1 - weakRatio) * 10))
-    : 60;
+    ? Math.round(56 + normalizedMetricCoverage * 26 + (1 - weakRatio) * 18)
+    : 45;
   const impactScore = Math.min(100, Math.max(30, rawImpact));
 
   // Keyword relevance check (domain-aware)
@@ -331,15 +333,77 @@ export function evaluateResumeHeuristically(
         'Zero-Downtime CI/CD',
       ].filter((kw) => !textCorpus.includes(kw.toLowerCase().split(' ')[0]));
 
-  const relevanceRatio = matchedKeywords.length / Math.min(18, allKeywords.length);
-  const relevanceScore = Math.min(100, Math.max(40, Math.round(relevanceRatio * 90 + 10)));
+  const structuredSkillsCount = skillsList.reduce(
+    (acc, group) => acc + (Array.isArray(group?.items) ? group.items.filter(Boolean).length : 0),
+    0
+  ) + (doc?.projects || []).reduce((acc, p) => acc + (Array.isArray(p?.techStack) ? p.techStack.length : 0), 0);
+
+  const effectiveKeywordSignals = matchedKeywords.length + Math.min(structuredSkillsCount, 6) * 0.5;
+  const relevanceRatio = Math.min(1, effectiveKeywordSignals / 11);
+  const relevanceScore = Math.min(100, Math.max(40, Math.round(40 + relevanceRatio * 60)));
 
   // Brevity score
-  const runOnPenalty = totalBullets > 0 ? (runOnBullets / totalBullets) * 30 : 0;
-  const brevityScore = Math.min(100, Math.max(50, Math.round(92 - runOnPenalty)));
+  const runOnPenalty = totalBullets > 0 ? (runOnBullets / totalBullets) * 28 : 20;
+  const brevityScore = Math.min(100, Math.max(50, Math.round(94 - runOnPenalty)));
 
   // Overall Score (40% Impact, 35% Relevance, 25% Brevity)
   const overallScore = Math.round(impactScore * 0.4 + relevanceScore * 0.35 + brevityScore * 0.25);
+
+  // Detect actionable completeness gaps to guide users below 80 ATS score
+  const missingDetails: MissingDetailItem[] = [];
+  if (!safeSummary.trim() || safeSummary.trim().length < 40) {
+    missingDetails.push({
+      field: 'summary',
+      label: 'Professional Summary',
+      prompt: 'Add a concise 2-3 sentence summary highlighting your role, experience, and core strengths.',
+      impactPoints: 6,
+      section: 'summary',
+    });
+  }
+  if (structuredSkillsCount < 5) {
+    missingDetails.push({
+      field: 'skills',
+      label: 'Core Skills',
+      prompt: 'Add at least 5-8 relevant technical or domain skills so ATS keyword matching can detect your stack.',
+      impactPoints: 10,
+      section: 'skills',
+    });
+  }
+  if (experienceList.length === 0 || totalBullets < 3) {
+    missingDetails.push({
+      field: 'experience',
+      label: 'Work Experience Bullets',
+      prompt: 'Add at least 3 action-oriented bullets describing what you built, owned, or improved in your roles.',
+      impactPoints: 14,
+      section: 'experience',
+    });
+  } else if (metricRichBullets === 0) {
+    missingDetails.push({
+      field: 'metrics',
+      label: 'Quantified Outcomes (%, $, Time)',
+      prompt: 'Add measurable results (such as latency reduced by 30%, revenue impact, or user scale) to your bullets.',
+      impactPoints: 12,
+      section: 'experience',
+    });
+  }
+  if (!doc?.contact?.email || !doc?.contact?.linkedinUrl) {
+    missingDetails.push({
+      field: 'contact',
+      label: 'Contact & LinkedIn Profile',
+      prompt: 'Include your email address and LinkedIn URL so recruiters and ATS parsers can verify your profile.',
+      impactPoints: 4,
+      section: 'contact',
+    });
+  }
+  if ((doc?.education || []).length === 0) {
+    missingDetails.push({
+      field: 'education',
+      label: 'Education Details',
+      prompt: 'Add your degree and institution to complete standard ATS profile parsing.',
+      impactPoints: 4,
+      section: 'education',
+    });
+  }
 
   // Seniority detection
   const detectedSeniority = detectSeniority(textCorpus, doc);
@@ -418,6 +482,7 @@ export function evaluateResumeHeuristically(
     targetRole,
     strengths,
     missingKeywords: missingKeywords.slice(0, 5),
+    missingDetails,
     suggestions: uniqueSuggestions,
     jobMatchVectors,
   };

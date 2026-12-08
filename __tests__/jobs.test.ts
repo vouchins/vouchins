@@ -570,5 +570,77 @@ Castletown high school
       // Even if 128 is requested, it must be capped at 64 to prevent 404s
       expect(url128).toContain('&size=64');
     });
+
+    it('should score well-formed resumes above 80 on first analysis and prompt sparse resumes for missing details', () => {
+      const baseDoc = createDefaultResumeDocument();
+      const wellFormedDoc: ResumeDocument = {
+        ...baseDoc,
+        contact: {
+          ...baseDoc.contact,
+          fullName: 'Manasa Maddali',
+          email: 'manasa@example.com',
+          phone: '+91 9876543210',
+          location: 'Hyderabad',
+          linkedinUrl: 'https://linkedin.com/in/manasa',
+        },
+        summary: 'Senior Software Engineer with 8+ years of experience building scalable React, TypeScript, and Java distributed web applications.',
+        skills: [
+          { category: 'Frontend', items: ['React', 'TypeScript', 'Next.js', 'JavaScript'] },
+          { category: 'Backend & Cloud', items: ['Java', 'Node.js', 'PostgreSQL', 'Docker', 'AWS'] },
+        ],
+        experience: [
+          {
+            id: 'exp-1',
+            company: 'Acme Corp',
+            roleTitle: 'Senior Software Engineer',
+            startDate: '2021',
+            endDate: 'Present',
+            isCurrent: true,
+            bullets: [
+              'Architected React micro-frontend platform serving 2M+ monthly active users with 35% faster load times.',
+              'Engineered distributed Java REST APIs and Redis caching layers reducing p95 latency by 42%.',
+              'Led CI/CD automation and observability rollout across 4 product squads.',
+              'Mentored 5 engineers on TypeScript testing and system design best practices.',
+            ],
+          },
+        ],
+        education: [
+          {
+            id: 'edu-1',
+            institution: 'JNTU Hyderabad',
+            degree: 'B.Tech',
+            fieldOfStudy: 'Computer Science',
+            endDate: '2016',
+          },
+        ],
+      };
+
+      const strongEval = evaluateResumeHeuristically(wellFormedDoc);
+      expect(strongEval.overallScore).toBeGreaterThan(80);
+      expect(strongEval.missingDetails).toEqual([]);
+
+      const sparseDoc: ResumeDocument = {
+        ...baseDoc,
+        summary: '',
+        skills: [{ category: 'Core', items: ['JavaScript'] }],
+        experience: [
+          {
+            id: 'exp-sparse-1',
+            company: 'Startup',
+            roleTitle: 'Developer',
+            startDate: '2023',
+            endDate: 'Present',
+            isCurrent: true,
+            bullets: ['Worked on frontend tasks.'],
+          },
+        ],
+      };
+
+      const sparseEval = evaluateResumeHeuristically(sparseDoc);
+      expect(sparseEval.overallScore).toBeLessThan(80);
+      expect(sparseEval.missingDetails?.map((d) => d.field)).toEqual(
+        expect.arrayContaining(['summary', 'skills', 'experience', 'contact', 'education'])
+      );
+    });
   });
 });

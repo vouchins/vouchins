@@ -88,6 +88,7 @@ export async function GET(
         if (fresh.targetRole) {
           finalEvaluation.targetRole = fresh.targetRole;
         }
+        finalEvaluation.missingDetails = fresh.missingDetails;
         if (fresh.detectedSeniority) {
           finalEvaluation.detectedSeniority = fresh.detectedSeniority;
         }

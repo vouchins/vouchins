@@ -121,6 +121,16 @@ export const JobMatchVectorsSchema = z.object({
   preferredLocations: z.union([z.array(z.string()), z.string().transform((s) => [s])]).default(['Remote']),
 });
 
+export const MissingDetailItemSchema = z.object({
+  field: z.enum(['summary', 'skills', 'experience', 'metrics', 'contact', 'education']),
+  label: z.string(),
+  prompt: z.string(),
+  impactPoints: z.number().min(1).max(25),
+  section: z.string(),
+});
+
+export type MissingDetailItem = z.infer<typeof MissingDetailItemSchema>;
+
 export const ResumeEvaluationSchema = z.object({
   overallScore: z.number().min(0).max(100),
   pillarScores: PillarScoresSchema,
@@ -129,6 +139,7 @@ export const ResumeEvaluationSchema = z.object({
   targetRole: z.string(),
   strengths: z.array(z.string()),
   missingKeywords: z.array(z.string()),
+  missingDetails: z.array(MissingDetailItemSchema).optional(),
   suggestions: z.array(ResumeSuggestionSchema),
   jobMatchVectors: JobMatchVectorsSchema,
 });

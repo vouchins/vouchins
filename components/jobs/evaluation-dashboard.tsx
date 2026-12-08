@@ -9,7 +9,7 @@ import {
 import { ScoreGauge } from './score-gauge';
 import { PillarBreakdown } from './pillar-breakdown';
 import { SuggestionCard } from './suggestion-card';
-import { CheckCircle2, AlertTriangle, Undo2 } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, Undo2, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 interface EvaluationDashboardProps {
@@ -55,6 +55,52 @@ export function EvaluationDashboard({
         seniority={evaluation.detectedSeniority}
         targetRole={activeRole}
       />
+
+      {/* 1b. Guided Missing Details Prompt (when score < 80 or profile gaps exist) */}
+      {evaluation.missingDetails && evaluation.missingDetails.length > 0 && (
+        <div className="p-4 rounded-2xl bg-white border border-[#0A1B5C]/15 shadow-[0_12px_28px_-16px_rgba(10,27,92,0.14)] flex flex-col gap-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="h-7 w-7 rounded-xl bg-[#0A1B5C]/10 flex items-center justify-center text-[#0A1B5C] shrink-0">
+                <Sparkles className="h-4 w-4" />
+              </div>
+              <div>
+                <h4 className="text-xs font-bold text-[#0A1B5C]">
+                  {evaluation.overallScore < 80
+                    ? 'Add these details to cross 80+ ATS Score'
+                    : 'Optional details to maximize your ATS score'}
+                </h4>
+                <p className="text-xs text-neutral-600">
+                  {evaluation.overallScore < 80
+                    ? 'Your resume is missing a few key signals. Fill these in the editor to unlock higher match scores.'
+                    : 'Fine-tune these remaining sections to push closer to 95+.'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2 pt-1 border-t border-neutral-100">
+            {evaluation.missingDetails.map((item) => (
+              <div
+                key={item.field}
+                className="p-2.5 rounded-xl bg-neutral-50/80 border border-neutral-200/70 flex items-start justify-between gap-2.5"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-neutral-900">
+                    {item.label}
+                  </p>
+                  <p className="text-xs leading-5 text-neutral-600 mt-0.5">
+                    {item.prompt}
+                  </p>
+                </div>
+                <span className="shrink-0 px-2 py-0.5 rounded-full bg-[#4FD1C5]/20 text-[#0A1B5C] text-[11px] font-semibold">
+                  +{item.impactPoints} pts
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* 2. Detected Seniority & Strengths */}
       <div className="p-4 rounded-2xl bg-white border border-neutral-200/80 shadow-xs flex flex-col gap-3">

@@ -13,15 +13,31 @@ const renderCache = new Map<string, CachedPdfRender>();
 const inFlightRenders = new Map<string, Promise<CachedPdfRender>>();
 
 /**
- * Builds a deterministic, property-order-independent cache key from docVersion and config.
+ * Fast deterministic content fingerprint so two different resumes or edited
+ * documents never collide in the cache even if callers omit `docVersion`.
+ */
+export function computeDocumentFingerprint(doc: ResumeDocument): string {
+  const raw = JSON.stringify(doc);
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < raw.length; i++) {
+    hash ^= raw.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${(hash >>> 0).toString(36)}-${raw.length}`;
+}
+
+/**
+ * Builds a deterministic, property-order-independent cache key from docVersion, config, and optional docHash.
  */
 export function buildPdfCacheKey(
   docVersion: number | string,
-  config: ResumeExportConfig = DEFAULT_EXPORT_CONFIG
+  config: ResumeExportConfig = DEFAULT_EXPORT_CONFIG,
+  docHash?: string
 ): string {
   const fs = config.fontSizes || DEFAULT_EXPORT_CONFIG.fontSizes;
   return [
     String(docVersion),
+    docHash || 'no-hash',
     config.pageSize,
     config.template,
     config.accentColor,
@@ -78,7 +94,8 @@ export async function getOrRenderPdf(
   config: ResumeExportConfig = DEFAULT_EXPORT_CONFIG,
   docVersion: number | string = 0
 ): Promise<CachedPdfRender> {
-  const cacheKey = buildPdfCacheKey(docVersion, config);
+  const docHash = computeDocumentFingerprint(document);
+  const cacheKey = buildPdfCacheKey(docVersion, config, docHash);
 
   const existing = renderCache.get(cacheKey);
   if (existing) {
