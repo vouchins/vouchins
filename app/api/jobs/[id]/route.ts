@@ -11,6 +11,7 @@ import {
 import { getActiveResumeRow } from "@/lib/jobs/active-resume";
 import { getCuratedInsiders } from "@/lib/jobs/corporate-insiders";
 import { cleanJobApplyUrl } from "@/lib/jobs/url-cleaner";
+import { buildCandidateProfile, scoreJobV2 } from "@/lib/jobs/matching-v2";
 
 export const dynamic = "force-dynamic";
 
@@ -46,10 +47,13 @@ export async function GET(
     let candidateCurrentCompany = "";
     let isCurrentlyWorking = false;
     let hasMasterResume = false;
+    let latestResumeDoc: any = null;
+    let authUserId: string | undefined;
 
     try {
       const authCheck = await verifyJobsAccess(request);
       if (authCheck.allowed && authCheck.userId) {
+        authUserId = authCheck.userId;
         const { data: userData } = await supabaseAdmin
           .from("users")
           .select("city, company:companies(name)")
@@ -76,6 +80,7 @@ export async function GET(
         if (latestResume?.document_schema) {
           hasMasterResume = true;
           const docSchema = latestResume.document_schema;
+          latestResumeDoc = docSchema;
 
           if (!candidateLocation && docSchema.contact?.location?.trim() && isValidGeographicLocation(docSchema.contact.location)) {
             candidateLocation = docSchema.contact.location.trim();
@@ -112,25 +117,36 @@ export async function GET(
     }
 
     const workplaceType = detectWorkMode(job.location || "");
-    const matchEvaluation = evaluateJobMatch(
-      {
-        title: job.title,
-        description: job.description,
-        requirements: job.requirements,
-        experienceLevel: job.experience_level || detectExperienceLevel(job.title),
-        workplaceType,
-        location: job.location,
-        companyName: job.company_name,
-      },
-      candidateSkills,
-      detectedSeniority,
-      candidateLocation,
-      {
-        currentRole: candidateCurrentRole,
-        currentCompany: candidateCurrentCompany,
-        isStillWorking: isCurrentlyWorking,
-      }
-    );
+    const candidateProfileV2 = buildCandidateProfile(latestResumeDoc, {
+      userId: authUserId,
+      explicitSkills: !hasMasterResume ? candidateSkills : undefined,
+      fallbackLocation: candidateLocation,
+      fallbackRole: candidateCurrentRole,
+      fallbackCompany: candidateCurrentCompany,
+      isStillWorking: isCurrentlyWorking,
+    });
+    const matchEvaluation =
+      candidateProfileV2.canonicalSkills.length > 0
+        ? scoreJobV2(candidateProfileV2, job)
+        : evaluateJobMatch(
+            {
+              title: job.title,
+              description: job.description,
+              requirements: job.requirements,
+              experienceLevel: job.experience_level || detectExperienceLevel(job.title),
+              workplaceType,
+              location: job.location,
+              companyName: job.company_name,
+            },
+            candidateSkills,
+            detectedSeniority,
+            candidateLocation,
+            {
+              currentRole: candidateCurrentRole,
+              currentCompany: candidateCurrentCompany,
+              isStillWorking: isCurrentlyWorking,
+            }
+          );
 
     let insiderCount = 0;
     try {

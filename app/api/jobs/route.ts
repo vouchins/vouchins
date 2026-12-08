@@ -22,11 +22,19 @@ import {
 import { getActiveResumeRow } from "@/lib/jobs/active-resume";
 import { getCuratedInsiders } from "@/lib/jobs/corporate-insiders";
 import { cleanJobApplyUrl, isValidJobUrl } from "@/lib/jobs/url-cleaner";
+import {
+  buildCandidateProfile,
+  rankMatchedJobs,
+  scoreJobV2,
+} from "@/lib/jobs/matching-v2";
 
 export const dynamic = "force-dynamic";
 
 const JOB_LIST_COLUMNS =
   "id, title, company_name, company_logo, location, job_type, experience_level, category, salary_range, description, requirements, external_apply_url, ai_extracted_metadata, created_at";
+
+const JOB_POOL_LIGHT_COLUMNS =
+  "id, title, company_name, company_logo, location, job_type, experience_level, category, salary_range, requirements, external_apply_url, ai_extracted_metadata, created_at";
 
 const INSIDER_CACHE_TTL_MS = 60_000;
 let insiderCache: { expiresAt: number; countMap: Record<string, number> } | null = null;
@@ -113,11 +121,14 @@ export async function GET(request: Request) {
     let hasMasterResume = false;
     let isAuthenticated = false;
     let candidateExtractedProfile: any = null;
+    let latestResumeDoc: any = null;
+    let authUserId: string | undefined;
 
     try {
       const authCheck = await verifyJobsAccess(request);
       if (authCheck.allowed && authCheck.userId) {
         isAuthenticated = true;
+        authUserId = authCheck.userId;
         // Fetch user registered city/company and active resume in parallel
         const [{ data: userData }, { row: latestResume, error: resumeErr }] = await Promise.all([
           supabaseAdmin
@@ -145,6 +156,7 @@ export async function GET(request: Request) {
         if (latestResume?.document_schema) {
           hasMasterResume = true;
           const docSchema = latestResume.document_schema;
+          latestResumeDoc = docSchema;
           if (docSchema.extractedProfile) {
             candidateExtractedProfile = docSchema.extractedProfile;
             if (!candidateCurrentRole && docSchema.extractedProfile.currentJobTitle?.trim()) {
@@ -218,11 +230,16 @@ export async function GET(request: Request) {
       detectedSeniority = detectExperienceLevel(candidateCurrentRole);
     }
 
-    // Only apply generic fallback skills if the candidate explicitly has a master resume
-    // but no parseable skills were extracted.
-    // If the candidate does NOT have a master resume, do NOT assume dummy skills.
-    if (candidateSkills.length === 0 && hasMasterResume) {
-      candidateSkills = ["TypeScript", "React", "Node.js", "Python", "Go", "PostgreSQL", "Kafka"];
+    const candidateProfileV2 = buildCandidateProfile(latestResumeDoc, {
+      userId: authUserId,
+      explicitSkills: !hasMasterResume ? candidateSkills : undefined,
+      fallbackLocation: candidateLocation,
+      fallbackRole: candidateCurrentRole,
+      fallbackCompany: candidateCurrentCompany,
+      isStillWorking: isCurrentlyWorking,
+    });
+    if (hasMasterResume && candidateProfileV2.canonicalSkills.length > 0) {
+      candidateSkills = candidateProfileV2.canonicalSkills;
     }
 
     // 2. Fetch active jobs from Supabase database within 30 days (1 month)
@@ -334,11 +351,15 @@ export async function GET(request: Request) {
       compoundOrGroups.push("location.ilike.%hybrid%");
     }
 
-    const buildBaseDbQuery = (withCount = false) => {
+    const usePoolRetrieval =
+      candidateProfileV2.canonicalSkills.length > 0 && sortParam !== "date";
+    const poolLimit = Math.min(600, Math.max(300, to + 1));
+
+    const buildBaseDbQuery = (withCount = false, lightProjection = false) => {
       const countMode = isKeywordSearch || compoundOrGroups.length > 0 ? "estimated" : "exact";
       let q = supabaseAdmin
         .from("jobs")
-        .select(JOB_LIST_COLUMNS, withCount ? { count: countMode } : undefined)
+        .select(lightProjection ? JOB_POOL_LIGHT_COLUMNS : JOB_LIST_COLUMNS, withCount ? { count: countMode } : undefined)
         .eq("is_active", true);
 
       if (isAuthenticated) {
@@ -370,15 +391,65 @@ export async function GET(request: Request) {
 
     let totalCount = 0;
 
-    const { data: dbData, count: dbCount, error: dbError } = await buildBaseDbQuery(true)
-      .order("created_at", { ascending: false })
-      .range(from, to);
+    if (usePoolRetrieval) {
+      let rpcMatchedIds: string[] = [];
+      if (typeof (supabaseAdmin as any).rpc === "function") {
+        try {
+          const locPatterns = activeLocation
+            ? [`%${activeLocation}%`, ...(LOCATION_ALIASES[activeLocation.toLowerCase()] || []).map((a) => `%${a}%`), ...(workModeParam === "onsite" ? [] : ["%remote%", "%anywhere%"])]
+            : [];
+          const compPatterns = selectedCompanies.map((c) => `%${c}%`);
+          const { data: rpcRows, error: rpcErr } = await (supabaseAdmin as any).rpc("match_jobs_pool", {
+            p_primary_skills: candidateProfileV2.primaryStack,
+            p_all_skills: candidateProfileV2.canonicalSkills,
+            p_candidate_yoe: candidateProfileV2.totalYoe,
+            p_role_domain: candidateProfileV2.roleDomain,
+            p_work_mode: workModeParam,
+            p_location_patterns: locPatterns,
+            p_company_patterns: compPatterns,
+            p_search_query: queryStr.trim(),
+            p_since: isAuthenticated ? thirtyDaysAgo : null,
+            p_pool_limit: poolLimit,
+          });
+          if (!rpcErr && Array.isArray(rpcRows) && rpcRows.length > 0) {
+            rpcMatchedIds = rpcRows.map((r: any) => r.id).filter(Boolean);
+          }
+        } catch {
+          // Graceful fallback if match_jobs_pool RPC is not yet migrated
+        }
+      }
 
-    if (dbError) {
-      console.warn("Error querying DB jobs with compound filters:", dbError);
+      if (rpcMatchedIds.length > 0) {
+        const [{ data: poolData }, { count: estCount }] = await Promise.all([
+          supabaseAdmin
+            .from("jobs")
+            .select(JOB_POOL_LIGHT_COLUMNS)
+            .in("id", rpcMatchedIds),
+          buildBaseDbQuery(true, true).limit(1),
+        ]);
+        rawDbJobs = poolData || [];
+        totalCount = typeof estCount === "number" ? estCount : rawDbJobs.length;
+      } else {
+        const { data: dbData, count: dbCount, error: dbError } = await buildBaseDbQuery(true, true)
+          .order("created_at", { ascending: false })
+          .range(0, poolLimit - 1);
+        if (dbError) {
+          console.warn("Error querying DB jobs pool:", dbError);
+        }
+        rawDbJobs = dbData || [];
+        totalCount = typeof dbCount === "number" ? dbCount : rawDbJobs.length;
+      }
+    } else {
+      const { data: dbData, count: dbCount, error: dbError } = await buildBaseDbQuery(true, false)
+        .order("created_at", { ascending: false })
+        .range(from, to);
+
+      if (dbError) {
+        console.warn("Error querying DB jobs with compound filters:", dbError);
+      }
+      rawDbJobs = dbData || [];
+      totalCount = typeof dbCount === "number" ? dbCount : rawDbJobs.length;
     }
-    rawDbJobs = dbData || [];
-    totalCount = typeof dbCount === "number" ? dbCount : rawDbJobs.length;
 
     // If a specific job ?id= was requested on page 1 and isn't in the current page slice, fetch and include it
     if (page === 1 && targetJobId && !rawDbJobs.some((j: any) => j.id === targetJobId)) {
@@ -461,31 +532,34 @@ export async function GET(request: Request) {
       return 0;
     };
 
-    // 5. Augment DB jobs with personalized match calculation and insider counts
+    // 5. Augment DB jobs with v2 match calculation (skills, YoE, domain, location) and insider counts
     const augmentedDbJobs = rawDbJobs.map((j: any) => {
       const count = getInsiderCount(j.company_name || "");
       const workplaceType = detectWorkMode(j.location || "");
-      const matchEvaluation = evaluateJobMatch(
-        {
-          title: j.title,
-          description: j.description,
-          requirements: j.requirements,
-          experienceLevel: j.experience_level || j.ai_extracted_metadata?.seniority,
-          workplaceType,
-          location: j.location,
-          companyName: j.company_name,
-          aiExtractedMetadata: j.ai_extracted_metadata || null,
-        },
-        candidateSkills,
-        detectedSeniority,
-        candidateLocation,
-        {
-          currentRole: candidateCurrentRole,
-          currentCompany: candidateCurrentCompany,
-          isStillWorking: isCurrentlyWorking,
-          extractedProfile: candidateExtractedProfile,
-        }
-      );
+      const matchEvaluation =
+        candidateProfileV2.canonicalSkills.length > 0
+          ? scoreJobV2(candidateProfileV2, j)
+          : evaluateJobMatch(
+              {
+                title: j.title,
+                description: j.description,
+                requirements: j.requirements,
+                experienceLevel: j.experience_level || j.ai_extracted_metadata?.seniority,
+                workplaceType,
+                location: j.location,
+                companyName: j.company_name,
+                aiExtractedMetadata: j.ai_extracted_metadata || null,
+              },
+              candidateSkills,
+              detectedSeniority,
+              candidateLocation,
+              {
+                currentRole: candidateCurrentRole,
+                currentCompany: candidateCurrentCompany,
+                isStillWorking: isCurrentlyWorking,
+                extractedProfile: candidateExtractedProfile,
+              }
+            );
 
       return {
         id: j.id,
@@ -507,8 +581,11 @@ export async function GET(request: Request) {
         why_you_match: matchEvaluation.whyYouMatch,
         matching_skills: matchEvaluation.matchingSkills,
         missing_skills: matchEvaluation.missingSkills,
-        tailored_bullet_suggestion: matchEvaluation.tailoredBulletSuggestion,
-        is_recommended: matchEvaluation.isRecommended,
+        band: (matchEvaluation as any).band,
+        yoe_fit: (matchEvaluation as any).yoeFit,
+        gates_triggered: (matchEvaluation as any).gatesTriggered,
+        tailored_bullet_suggestion: (matchEvaluation as any).tailoredBulletSuggestion,
+        is_recommended: candidateProfileV2.canonicalSkills.length > 0 ? matchEvaluation.isRecommended : false,
         insider_count: count,
         created_at: j.created_at,
       };
@@ -775,7 +852,10 @@ export async function GET(request: Request) {
       return timeDiff;
     });
 
-    let finalCombined = freshCombined;
+    let finalCombined =
+      candidateProfileV2.canonicalSkills.length > 0 && sortParam !== "date" && !queryStr.trim()
+        ? rankMatchedJobs(freshCombined)
+        : freshCombined;
     if (selectedCompanies.length > 0) {
       const lowerComps = selectedCompanies.map((c) => c.toLowerCase());
       finalCombined = finalCombined.filter((j) => {
@@ -792,8 +872,36 @@ export async function GET(request: Request) {
       }
     }
 
-    const finalJobs = finalCombined.slice(0, limit);
-    const hasMore = rawDbJobs.length >= limit && totalCount > to + 1;
+    const finalJobs = usePoolRetrieval
+      ? finalCombined.slice(from, to + 1)
+      : finalCombined.slice(0, limit);
+
+    // Phase B: Hydrate full descriptions only for the paginated winner rows
+    const idsNeedingDescription = finalJobs
+      .filter((j) => !j.description && j.id)
+      .map((j) => j.id);
+    if (idsNeedingDescription.length > 0) {
+      try {
+        const { data: descRows } = await supabaseAdmin
+          .from("jobs")
+          .select("id, description")
+          .in("id", idsNeedingDescription);
+        if (Array.isArray(descRows) && descRows.length > 0) {
+          const descMap = new Map(descRows.map((r: any) => [r.id, r.description || ""]));
+          finalJobs.forEach((j) => {
+            if (!j.description && descMap.has(j.id)) {
+              j.description = descMap.get(j.id) || "";
+            }
+          });
+        }
+      } catch {
+        // Non-fatal if description hydration fails
+      }
+    }
+
+    const hasMore = usePoolRetrieval
+      ? finalCombined.length > to + 1 || totalCount > to + 1
+      : rawDbJobs.length >= limit && totalCount > to + 1;
     const effectiveTotalCount = (page === 1 && rawDbJobs.length < limit)
       ? finalCombined.length
       : Math.max(totalCount, finalJobs.length);
@@ -813,6 +921,7 @@ export async function GET(request: Request) {
       candidateProfile: {
         hasMasterResume,
         detectedSeniority,
+        totalYoe: candidateProfileV2.totalYoe,
         resolvedSkills: candidateSkills.slice(0, 10),
         resolvedLocation: candidateLocation,
         currentRole: candidateCurrentRole || null,

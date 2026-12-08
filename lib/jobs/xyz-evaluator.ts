@@ -1056,7 +1056,7 @@ export function detectTargetRole(corpus: string, doc: ResumeDocument): string {
   return 'Software Engineer';
 }
 
-function estimateYears(doc: ResumeDocument): number {
+export function estimateYears(doc: ResumeDocument): number {
   return parseExperienceYears(doc);
 }
 

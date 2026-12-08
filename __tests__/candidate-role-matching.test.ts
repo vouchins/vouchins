@@ -372,13 +372,12 @@ describe('Candidate Current/Last Role and Company Context Job Matching', () => {
         expect(job.match_score).toBeGreaterThanOrEqual(84);
       }
 
-      // Verify that within the top tier, newer or equal timestamps precede older ones
+      // Verify that within the top tier, higher match_score precedes lower, with recency as tie-breaker
       for (let i = 0; i < topJobs.length - 1; i++) {
-        const timeCurr = new Date(topJobs[i].created_at).getTime();
-        const timeNext = new Date(topJobs[i + 1].created_at).getTime();
-        const diff = timeCurr - timeNext;
-        // Current job should be newer than or equal to next job, or within the same 1h window with higher score
-        if (Math.abs(diff) > 3600 * 1000) {
+        expect(topJobs[i].match_score).toBeGreaterThanOrEqual(topJobs[i + 1].match_score);
+        if (topJobs[i].match_score === topJobs[i + 1].match_score) {
+          const timeCurr = new Date(topJobs[i].created_at).getTime();
+          const timeNext = new Date(topJobs[i + 1].created_at).getTime();
           expect(timeCurr).toBeGreaterThanOrEqual(timeNext);
         }
       }

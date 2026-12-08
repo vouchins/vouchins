@@ -418,6 +418,11 @@ export async function POST(request: Request) {
       });
     }
 
+    if (savedId) {
+      const { syncCandidateProfileToDb } = await import('@/lib/jobs/matching-v2');
+      await syncCandidateProfileToDb(supabaseAdmin, authCheck.userId, savedId, validatedDoc.data);
+    }
+
     return NextResponse.json({
       success: true,
       resumeId: savedId,

@@ -561,12 +561,23 @@ export async function crawlAndSyncTechJobs(
   if (newJobsToInsert.length > 0) {
     try {
       const { extractJobMetadataDeterministic } = await import('./job-ai-extractor');
+      const { extractJobEnrichment } = await import('./matching-v2');
       const nowIso = new Date().toISOString();
-      enrichedNewJobs = newJobsToInsert.map((job) => ({
-        ...job,
-        ai_extracted_metadata: extractJobMetadataDeterministic(job),
-        ai_extracted_at: nowIso,
-      }));
+      enrichedNewJobs = newJobsToInsert.map((job) => {
+        const aiMeta = extractJobMetadataDeterministic(job);
+        const v2 = extractJobEnrichment({ ...job, ai_extracted_metadata: aiMeta });
+        return {
+          ...job,
+          ai_extracted_metadata: aiMeta,
+          ai_extracted_at: nowIso,
+          required_skills: v2.requiredSkills,
+          min_yoe: v2.minYoe,
+          max_yoe: v2.maxYoe,
+          role_domain: v2.roleDomain,
+          work_mode: v2.workMode,
+          enrichment_version: v2.enrichmentVersion,
+        };
+      });
     } catch {
       enrichedNewJobs = newJobsToInsert;
     }
@@ -581,9 +592,21 @@ export async function crawlAndSyncTechJobs(
         .from('jobs')
         .insert(chunk);
 
-      // Graceful fallback if ai_extracted_* migration hasn't been applied yet
+      // Graceful fallback if enrichment columns haven't been migrated yet
       if (insertError && insertError.code === '42703') {
-        const strippedChunk = chunk.map(({ ai_extracted_metadata, ai_extracted_at, ...rest }) => rest);
+        const strippedChunk = chunk.map(
+          ({
+            ai_extracted_metadata,
+            ai_extracted_at,
+            required_skills,
+            min_yoe,
+            max_yoe,
+            role_domain,
+            work_mode,
+            enrichment_version,
+            ...rest
+          }) => rest
+        );
         const retry = await supabaseAdmin.from('jobs').insert(strippedChunk);
         insertError = retry.error;
       }
@@ -595,7 +618,17 @@ export async function crawlAndSyncTechJobs(
           try {
             let { error: singleErr } = await supabaseAdmin.from('jobs').insert(singleJob);
             if (singleErr && singleErr.code === '42703') {
-              const { ai_extracted_metadata, ai_extracted_at, ...rest } = singleJob;
+              const {
+                ai_extracted_metadata,
+                ai_extracted_at,
+                required_skills,
+                min_yoe,
+                max_yoe,
+                role_domain,
+                work_mode,
+                enrichment_version,
+                ...rest
+              } = singleJob;
               const retrySingle = await supabaseAdmin.from('jobs').insert(rest);
               singleErr = retrySingle.error;
             }
