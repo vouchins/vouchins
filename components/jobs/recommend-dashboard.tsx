@@ -865,6 +865,15 @@ export function JobRecommendationsDashboard() {
     [user?.id]
   );
   const guestSkillsKey = masterResumeId ? null : candidateProfileSkills.join(',');
+  const hasUploadedResume = Boolean(
+    user &&
+      (masterResumeId ||
+        candidateDocument ||
+        userResumes.length > 0 ||
+        candidateProfileSkills.length > 0)
+  );
+  const showRecommendedGate =
+    activeListTab === 'recommended' && !isLoadingProfile && (!user || !hasUploadedResume);
 
   // Fetch candidate profile & master resume skills
   useEffect(() => {
@@ -1339,6 +1348,7 @@ export function JobRecommendationsDashboard() {
   }, [dbJobs, selectedCity, candidateProfileSkills, candidateSeniority, workModeFilter, user?.id]);
 
   const recommendedJobs = useMemo(() => {
+    if (!user || !hasUploadedResume) return [];
     let list = allJobs.filter((j) => j.isRecommended || j.isCurated || j.matchScore >= 74);
     if (debouncedSearchQuery.trim()) {
       const q = debouncedSearchQuery.toLowerCase().trim();
@@ -1349,7 +1359,7 @@ export function JobRecommendationsDashboard() {
       });
     }
     return list;
-  }, [allJobs, debouncedSearchQuery]);
+  }, [allJobs, debouncedSearchQuery, user, hasUploadedResume]);
 
   // Interactive Modals
   const [tailorModalOpen, setTailorModalOpen] = useState(false);
@@ -2196,8 +2206,9 @@ export function JobRecommendationsDashboard() {
           atsScore={atsScore}
         >
           {/* Quick Filter Chips (Jobright Style) */}
-          <div className={`max-w-[1720px] mx-auto mt-2.5 sm:mt-3 pt-2 sm:pt-2.5 border-t border-neutral-100 items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-1 ${mobileView === 'detail' ? 'hidden lg:flex' : 'flex'
+          <div className={`max-w-[1720px] mx-auto mt-2.5 sm:mt-3 pt-2 sm:pt-2.5 border-t border-neutral-100 items-center justify-between gap-3 pb-1 ${mobileView === 'detail' ? 'hidden lg:flex' : 'flex'
             }`}>
+            <div className="flex-1 min-w-0 flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
             <span className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider shrink-0 mr-1 flex items-center gap-1">
               <SlidersHorizontal className="h-3 w-3" /> Filters:
             </span>
@@ -2615,21 +2626,29 @@ export function JobRecommendationsDashboard() {
                   if (activeChip === 'remote') setWorkModeFilter('all');
                   setActiveChip('all');
                 }}
-                className="text-[11px] font-bold text-neutral-500 hover:text-neutral-900 underline ml-1 shrink-0"
+                className="text-xs font-semibold text-neutral-500 hover:text-neutral-900 underline ml-1 shrink-0"
               >
                 Clear filter
               </button>
             )}
+            </div>
 
-            <div className="ml-auto text-xs font-medium text-neutral-500 shrink-0 hidden md:flex items-center gap-2">
-              {activeChip === 'all' && activeListTab === 'all' && !(selectedCompanies.length > 0 && !selectedCompanies.includes('all')) && totalRolesCount != null && totalRolesCount > filteredJobs.length ? (
+            <div className="shrink-0 hidden md:flex items-center gap-2 pl-3 border-l border-neutral-200/70 text-xs font-medium text-neutral-500">
+              {isLoadingJobs && (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0A1B5C] shrink-0" aria-label="Loading jobs" />
+              )}
+              {showRecommendedGate ? (
                 <span>
-                  Showing <span className="font-bold text-[#0A1B5C]">{filteredJobs.length.toLocaleString()}</span> of{' '}
-                  <span className="font-bold text-[#0A1B5C]">{totalRolesCount.toLocaleString()}</span> verified roles
+                  <span className="font-semibold text-[#0A1B5C]">0</span> recommended roles ({(totalRolesCount ?? allJobs.length).toLocaleString()} total)
+                </span>
+              ) : activeChip === 'all' && activeListTab === 'all' && !(selectedCompanies.length > 0 && !selectedCompanies.includes('all')) && totalRolesCount != null && totalRolesCount > filteredJobs.length ? (
+                <span>
+                  Showing <span className="font-semibold text-[#0A1B5C]">{filteredJobs.length.toLocaleString()}</span> of{' '}
+                  <span className="font-semibold text-[#0A1B5C]">{totalRolesCount.toLocaleString()}</span> verified roles
                 </span>
               ) : (
                 <span>
-                  Found <span className="font-bold text-[#0A1B5C]">{filteredJobs.length.toLocaleString()}</span> verified roles ({(totalRolesCount ?? allJobs.length).toLocaleString()} total)
+                  Found <span className="font-semibold text-[#0A1B5C]">{filteredJobs.length.toLocaleString()}</span> verified roles ({(totalRolesCount ?? allJobs.length).toLocaleString()} total)
                 </span>
               )}
               <button
@@ -2650,25 +2669,31 @@ export function JobRecommendationsDashboard() {
           <div className={`lg:col-span-5 flex-1 lg:flex-initial flex-col h-full min-h-0 overflow-hidden ${mobileView === 'detail' ? 'hidden lg:flex' : 'flex'
             }`}>
             {/* Feed Tabs: All Jobs | Recommended | Saved | Applied */}
-            <div className="bg-white rounded-2xl border border-neutral-200/80 p-1 flex items-center gap-1.5 mb-2.5 shrink-0 shadow-xs overflow-x-auto no-scrollbar">
+            <div role="tablist" aria-label="Job feed categories" className="bg-white rounded-2xl border border-neutral-200/80 p-1 grid grid-cols-4 gap-1 mb-2.5 shrink-0 shadow-xs">
               <button
+                type="button"
+                role="tab"
+                aria-selected={activeListTab === 'all'}
                 onClick={() => {
                   setActiveListTab('all');
                   setActiveChip('all');
                 }}
-                className={`flex-1 shrink-0 min-w-fit py-2 px-2.5 sm:px-3 text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${activeListTab === 'all'
+                className={`min-w-0 py-2 px-1.5 sm:px-2.5 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap ${activeListTab === 'all'
                   ? 'bg-[#0A1B5C] text-white shadow-xs'
                   : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-50'
                   }`}
               >
                 <Briefcase className="h-3.5 w-3.5 shrink-0" />
-                <span>
+                <span className="truncate">
                   <span className="hidden xl:inline">All Jobs</span>
                   <span className="xl:hidden">All</span> ({(totalRolesCount ?? allJobs.length).toLocaleString()})
                 </span>
               </button>
 
               <button
+                type="button"
+                role="tab"
+                aria-selected={activeListTab === 'recommended'}
                 onClick={() => {
                   if (activeListTab === 'recommended') {
                     // Unselect filter
@@ -2679,63 +2704,47 @@ export function JobRecommendationsDashboard() {
                     setActiveListTab('recommended');
                   }
                 }}
-                className={`flex-1 shrink-0 min-w-fit py-2 px-2.5 sm:px-3 text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${activeListTab === 'recommended'
+                className={`min-w-0 py-2 px-1.5 sm:px-2.5 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap ${activeListTab === 'recommended'
                   ? 'bg-[#0A1B5C] text-white shadow-xs'
                   : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-50'
                   }`}
               >
                 <Target className="h-3.5 w-3.5 shrink-0" />
-                <span>
+                <span className="truncate">
                   <span className="hidden xl:inline">Recommended</span>
-                  <span className="xl:hidden">Recs</span> ({recommendedJobs.length})
+                  <span className="xl:hidden">Recs</span>
+                  {user && hasUploadedResume ? ` (${recommendedJobs.length})` : ''}
                 </span>
-                {activeListTab === 'recommended' && (
-                  <span className="text-[10px] ml-0.5 opacity-80" title="Click to unselect filter">✕</span>
-                )}
               </button>
 
               <button
+                type="button"
+                role="tab"
+                aria-selected={activeListTab === 'saved'}
                 onClick={() => setActiveListTab('saved')}
-                className={`flex-1 shrink-0 min-w-fit py-2 px-2.5 sm:px-3 text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${activeListTab === 'saved'
+                className={`min-w-0 py-2 px-1.5 sm:px-2.5 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap ${activeListTab === 'saved'
                   ? 'bg-[#0A1B5C] text-white shadow-xs'
                   : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-50'
                   }`}
               >
                 <Bookmark className="h-3.5 w-3.5 shrink-0" />
-                <span>Saved ({savedJobIds.length})</span>
+                <span className="truncate">Saved ({savedJobIds.length})</span>
               </button>
 
               <button
+                type="button"
+                role="tab"
+                aria-selected={activeListTab === 'applied'}
                 onClick={() => setActiveListTab('applied')}
-                className={`flex-1 shrink-0 min-w-fit py-2 px-2.5 sm:px-3 text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${activeListTab === 'applied'
+                className={`min-w-0 py-2 px-1.5 sm:px-2.5 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap ${activeListTab === 'applied'
                   ? 'bg-[#0A1B5C] text-white shadow-xs'
                   : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-50'
                   }`}
               >
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                <span>Applied ({appliedJobIds.length})</span>
+                <span className="truncate">Applied ({appliedJobIds.length})</span>
               </button>
             </div>
-
-            {/* Active Filter Helper Banner when filtered by Recommended */}
-            {activeListTab === 'recommended' && (
-              <div className="mb-2 px-3 py-1.5 rounded-xl bg-[#eefaf6] border border-emerald-200/80 flex items-center justify-between text-xs text-[#0A1B5C] shrink-0">
-                <div className="flex items-center gap-1.5 font-semibold">
-                  <Target className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>Showing top recommended matches ({recommendedJobs.length} roles)</span>
-                </div>
-                <button
-                  onClick={() => {
-                    setActiveListTab('all');
-                    setActiveChip('all');
-                    toast.info('Filter unselected - Showing all jobs');
-                  }}
-                  className="text-[11px] font-semibold text-[#0A1B5C] hover:underline flex items-center gap-1"
-                >
-                  Unselect filter (View all {(totalRolesCount ?? allJobs.length).toLocaleString()} jobs)
-                </button>
-              </div>
-            )}
 
             {/* Active Location & Workplace Filter Helper Banner */}
             {/* {((selectedCity && selectedCity.toLowerCase() !== 'all') || workModeFilter !== 'all') && (
@@ -2833,14 +2842,56 @@ export function JobRecommendationsDashboard() {
                     : (totalRolesCount ?? filteredJobs.length)) === 1 ? 'role' : 'roles'
                 }
               </span>
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-neutral-500 bg-neutral-100/80 px-2.5 py-1 rounded-full border border-neutral-200/60">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#4FD1C5]" />
-                <span>Profile Matched - Latest First</span>
-              </div>
             </div>
 
             {/* Scrollable Job Cards List (Independently scrollable on left) */}
-            <div ref={listScrollRef} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain space-y-3 pr-1.5 rounded-2xl [scrollbar-width:thin] [-webkit-overflow-scrolling:touch] touch-pan-y pb-6">
+            <div ref={listScrollRef} className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] overflow-x-hidden overscroll-contain space-y-3 pr-1.5 rounded-2xl [scrollbar-width:thin] [-webkit-overflow-scrolling:touch] touch-pan-y pb-6">
+              {showRecommendedGate && (
+                <div className="rounded-2xl bg-white/95 backdrop-blur-sm border border-neutral-200/90 p-6 sm:p-8 flex flex-col items-center justify-center text-center shadow-[0_14px_34px_-18px_rgba(10,27,92,0.18)]">
+                  <div className="h-11 w-11 rounded-2xl bg-[#0A1B5C]/5 flex items-center justify-center text-[#0A1B5C] mb-3">
+                    <Target className="h-5 w-5" />
+                  </div>
+                  <h3 className="font-semibold text-sm text-neutral-950">
+                    {!user
+                      ? 'Sign in & upload your resume for job recommendations'
+                      : 'Upload your resume to get matching job recommendations'}
+                  </h3>
+                  <p className="text-xs leading-5 text-neutral-600 mt-1.5 max-w-xs">
+                    {!user
+                      ? 'Sign in and upload your resume to get matching job recommendations tailored to your skills and experience.'
+                      : 'Upload your resume to get matching job recommendations tailored to your skills, experience, and preferred locations.'}
+                  </p>
+                  <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                    {!user ? (
+                      <Link
+                        href="/login?redirect=/jobs?tab=recommended"
+                        className="px-4 py-2 rounded-xl bg-[#0A1B5C] hover:bg-[#11287e] text-white text-xs font-semibold transition-colors"
+                      >
+                        Sign in to Continue
+                      </Link>
+                    ) : (
+                      <Link
+                        href="/jobs/resume"
+                        className="px-4 py-2 rounded-xl bg-[#0A1B5C] hover:bg-[#11287e] text-white text-xs font-semibold transition-colors"
+                      >
+                        Upload Resume
+                      </Link>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveListTab('all');
+                        setActiveChip('all');
+                      }}
+                      className="px-4 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-semibold transition-colors"
+                    >
+                      Browse All Jobs
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className={showRecommendedGate ? 'hidden' : 'space-y-3'}>
               {(isLoadingJobs || isLoadingProfile) && (dbJobs.length === 0 || filteredJobs.length === 0) ? (
                 <div className="space-y-3">
                   {[1, 2, 3, 4].map((i) => (
@@ -2899,7 +2950,7 @@ export function JobRecommendationsDashboard() {
                       <div
                         key={job.id}
                         onClick={() => handleSelectJob(job.id)}
-                        className={`group p-4 rounded-2xl border transition-all cursor-pointer text-left relative bg-white ${isSelected
+                        className={`group p-4 rounded-2xl border transition-colors cursor-pointer text-left relative bg-white ${isSelected
                           ? 'border-[#0A1B5C] shadow-md ring-2 ring-[#0A1B5C]/10 bg-white'
                           : 'border-neutral-200/90 hover:border-neutral-300 hover:shadow-xs'
                           }`}
@@ -3025,6 +3076,7 @@ export function JobRecommendationsDashboard() {
                   )}
                 </>
               )}
+              </div>
             </div>
           </div>
 
@@ -3770,13 +3822,10 @@ export function JobRecommendationsDashboard() {
                 {activeDetailTab === 'description' && (
                   <div className="space-y-6 text-left">
                     {/* Direct Link to Full Job Details Page */}
-                    <div className="p-3 rounded-xl bg-[#0A1B5C]/5 border border-[#0A1B5C]/15 flex items-center justify-between gap-3">
-                      <span className="text-xs text-neutral-600 font-medium">
-                        Want to read the complete, uncropped posting?
-                      </span>
+                    <div className="flex justify-start">
                       <Link
                         href={`/jobs/${encodeURIComponent(selectedJob.id)}`}
-                        className="px-3 py-1.5 rounded-lg bg-[#0A1B5C] hover:bg-[#11287e] text-white text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors"
+                        className="px-3.5 py-2 rounded-xl bg-[#0A1B5C] hover:bg-[#11287e] text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
                       >
                         <span>View Full Description</span>
                         <ExternalLink className="h-3.5 w-3.5 text-[#4FD1C5]" />

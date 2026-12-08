@@ -278,6 +278,16 @@ interface CompanyLogoProps {
  *
  * If the image fails to fetch or is unavailable, gracefully falls back to the company's 2-letter initials.
  */
+const LOGO_STATE_CACHE = new Map<string, 'https' | 'http' | 'error'>();
+const MAX_LOGO_CACHE_SIZE = 500;
+
+function setCachedLogoState(key: string, value: 'https' | 'http' | 'error') {
+  if (LOGO_STATE_CACHE.size >= MAX_LOGO_CACHE_SIZE) {
+    LOGO_STATE_CACHE.clear();
+  }
+  LOGO_STATE_CACHE.set(key, value);
+}
+
 export function CompanyLogo({
   companyName,
   logoUrl,
@@ -286,9 +296,6 @@ export function CompanyLogo({
   size = 64,
   initialsClassName = 'text-sm font-bold text-[#0A1B5C]',
 }: CompanyLogoProps) {
-  const [protocol, setProtocol] = useState<'https' | 'http'>('https');
-  const [hasError, setHasError] = useState(false);
-
   // If logoUrl is a direct image (not a Google Favicon proxy), use it directly
   const isDirectCustomLogo =
     logoUrl &&
@@ -296,6 +303,13 @@ export function CompanyLogo({
     !logoUrl.includes('gstatic.com/faviconV2');
 
   const domain = getCompanyDomain(companyName, externalUrl, logoUrl);
+  const cacheKey = isDirectCustomLogo ? `direct:${logoUrl}` : `domain:${domain}:${size}`;
+  const cachedState = LOGO_STATE_CACHE.get(cacheKey);
+
+  const [protocol, setProtocol] = useState<'https' | 'http'>(
+    cachedState === 'http' ? 'http' : 'https'
+  );
+  const [hasError, setHasError] = useState(cachedState === 'error');
 
   const resolvedUrl = isDirectCustomLogo
     ? logoUrl
@@ -303,11 +317,12 @@ export function CompanyLogo({
     ? getGoogleFaviconUrl(domain, size, protocol)
     : '';
 
-  // Reset error state and protocol whenever domain or logoUrl changes
+  // Sync state when cacheKey changes
   useEffect(() => {
-    setProtocol('https');
-    setHasError(false);
-  }, [domain, logoUrl]);
+    const nextCached = LOGO_STATE_CACHE.get(cacheKey);
+    setProtocol(nextCached === 'http' ? 'http' : 'https');
+    setHasError(nextCached === 'error');
+  }, [cacheKey]);
 
   const words = (companyName || 'CO').trim().split(/\s+/).filter(Boolean);
   const initials =
@@ -337,12 +352,13 @@ export function CompanyLogo({
         className="w-full h-full object-contain"
         onError={() => {
           if (!isDirectCustomLogo && protocol === 'https') {
+            setCachedLogoState(cacheKey, 'http');
             setProtocol('http');
           } else {
+            setCachedLogoState(cacheKey, 'error');
             setHasError(true);
           }
         }}
-        loading="lazy"
       />
     </div>
   );
