@@ -43,6 +43,14 @@ const JOB_SEARCH_LABELS: Record<string, string> = {
   not_looking: "Not looking for a change",
 };
 
+function normalizeExternalUrl(rawUrl?: string | null): string | null {
+  const trimmed = (rawUrl || "").trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith("//")) return `https:${trimmed}`;
+  return `https://${trimmed.replace(/^\/+/, "")}`;
+}
+
 export default function RecruiterDashboard() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -367,9 +375,9 @@ export default function RecruiterDashboard() {
                 <p className="text-xs font-bold text-neutral-900 leading-none">
                   {recruiter?.company_name}
                 </p>
-                {recruiter?.website && (
+                {recruiter?.website && normalizeExternalUrl(recruiter.website) && (
                   <a
-                    href={recruiter.website}
+                    href={normalizeExternalUrl(recruiter.website)!}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-[10px] text-neutral-400 hover:text-primary flex items-center gap-0.5 mt-0.5"
@@ -475,7 +483,15 @@ export default function RecruiterDashboard() {
                         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                           <div>
                             <div className="flex items-center gap-2 flex-wrap">
-                              <h4 className="font-bold text-base text-neutral-900">{job.title}</h4>
+                              <Link
+                                href={`/jobs/${encodeURIComponent(job.id)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-bold text-base text-neutral-900 hover:text-[#0A1B5C] hover:underline inline-flex items-center gap-1.5 transition-colors"
+                              >
+                                <span>{job.title}</span>
+                                <ExternalLink className="h-3.5 w-3.5 text-neutral-400 shrink-0" />
+                              </Link>
                               <Badge className="bg-[#EAEBF0] text-[#1F2557] border-none text-[10px] font-bold">
                                 {job.job_type.toUpperCase()}
                               </Badge>
@@ -489,6 +505,19 @@ export default function RecruiterDashboard() {
                           </div>
 
                           <div className="flex items-center gap-2 self-end sm:self-start">
+                            <Link
+                              href={`/jobs/${encodeURIComponent(job.id)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="text-xs font-bold px-3 text-[#0A1B5C]"
+                              >
+                                View
+                              </Button>
+                            </Link>
                             <Button
                               variant="outline"
                               size="sm"

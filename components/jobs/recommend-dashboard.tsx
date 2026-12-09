@@ -1010,7 +1010,19 @@ export function JobRecommendationsDashboard() {
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [page, setPage] = useState<number>(1);
   const [hasMore, setHasMore] = useState<boolean>(false);
+  const [recommendedExhausted, setRecommendedExhausted] = useState<boolean>(false);
   const [totalRolesCount, setTotalRolesCount] = useState<number | null>(null);
+
+  const isLoadingJobsRef = React.useRef(false);
+  const isLoadingMoreRef = React.useRef(false);
+  const pageRef = React.useRef(1);
+  const hasMoreRef = React.useRef(false);
+  const recommendedExhaustedRef = React.useRef(false);
+  isLoadingJobsRef.current = isLoadingJobs;
+  isLoadingMoreRef.current = isLoadingMore;
+  pageRef.current = page;
+  hasMoreRef.current = hasMore;
+  recommendedExhaustedRef.current = recommendedExhausted;
 
   // Fetch real jobs from database & live ATS sources with server-side pagination & exact count
   const loadJobs = React.useCallback(async (targetPage = 1, append = false, overrideLimit?: number): Promise<boolean> => {
@@ -1069,19 +1081,31 @@ export function JobRecommendationsDashboard() {
         }
         if (json.jobs && Array.isArray(json.jobs)) {
           const transformed = json.jobs.map(transformDbJobToRecommendedJob);
+          const hasRecommendedInBatch = transformed.some(
+            (j: RecommendedJob) => j.isRecommended || j.matchScore >= 74
+          );
           if (append) {
             setDbJobs((prev) => {
               const seen = new Set(prev.map((j) => j.id));
               const fresh = transformed.filter((j: RecommendedJob) => !seen.has(j.id));
               return [...prev, ...fresh];
             });
+            if (!hasRecommendedInBatch) {
+              recommendedExhaustedRef.current = true;
+              setRecommendedExhausted(true);
+            }
           } else {
             setDbJobs(transformed);
+            const exhausted = transformed.length > 0 && !hasRecommendedInBatch;
+            recommendedExhaustedRef.current = exhausted;
+            setRecommendedExhausted(exhausted);
           }
           if (typeof json.totalCount === 'number') {
             setTotalRolesCount(json.totalCount);
           }
-          setHasMore(Boolean(json.hasMore));
+          const nextHasMore = Boolean(json.hasMore) && transformed.length > 0;
+          hasMoreRef.current = nextHasMore;
+          setHasMore(nextHasMore);
           return true;
         }
       }
@@ -1128,22 +1152,33 @@ export function JobRecommendationsDashboard() {
   }, [loadJobs, isLoadingProfile, staleStorageKey]);
 
   const handleLoadMore = React.useCallback(() => {
-    if (isLoadingMore || isLoadingJobs || !hasMore) return;
-    const nextPage = page + 1;
+    if (isLoadingMoreRef.current || isLoadingJobsRef.current || !hasMoreRef.current) return;
+    if (activeListTab === 'saved' || activeListTab === 'applied') return;
+    if (activeListTab === 'recommended' && recommendedExhaustedRef.current) return;
+    isLoadingMoreRef.current = true;
+    const nextPage = pageRef.current + 1;
+    pageRef.current = nextPage;
     setPage(nextPage);
-    loadJobs(nextPage, true);
-  }, [isLoadingMore, isLoadingJobs, hasMore, page, loadJobs]);
+    void loadJobs(nextPage, true);
+  }, [activeListTab, loadJobs]);
 
   // Infinite scroll: automatically load more roles when scrolling near the bottom of the list
   useEffect(() => {
     const sentinel = loadMoreSentinelRef.current;
     const scrollRoot = listScrollRef.current;
     if (!sentinel || !hasMore) return;
+    if (activeListTab === 'saved' || activeListTab === 'applied') return;
+    if (activeListTab === 'recommended' && recommendedExhausted) return;
 
+    let wasIntersecting = false;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0]?.isIntersecting) {
+        const isIntersecting = Boolean(entries[0]?.isIntersecting);
+        if (isIntersecting && !wasIntersecting) {
+          wasIntersecting = true;
           handleLoadMore();
+        } else if (!isIntersecting) {
+          wasIntersecting = false;
         }
       },
       {
@@ -1154,7 +1189,7 @@ export function JobRecommendationsDashboard() {
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasMore, handleLoadMore]);
+  }, [hasMore, activeListTab, recommendedExhausted, handleLoadMore]);
 
   // Load user resumes for application modal
   const loadUserResumes = React.useCallback(async () => {
@@ -3067,7 +3102,11 @@ export function JobRecommendationsDashboard() {
                     );
                   })}
 
-                  {hasMore && filteredJobs.length > 0 && (
+                  {hasMore &&
+                    filteredJobs.length > 0 &&
+                    activeListTab !== 'saved' &&
+                    activeListTab !== 'applied' &&
+                    !(activeListTab === 'recommended' && recommendedExhausted) && (
                     <div ref={loadMoreSentinelRef} className="pt-2 pb-6 flex items-center justify-center min-h-[40px]">
                       {isLoadingMore && (
                         <div className="flex items-center gap-2 text-xs font-semibold text-[#0A1B5C]">
