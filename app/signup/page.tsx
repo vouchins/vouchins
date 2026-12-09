@@ -273,12 +273,12 @@ function SignupContent() {
         </div>
 
         {/* Right Panel: Form */}
-        <div className="w-full md:w-[55%] lg:w-[50%] flex flex-col justify-between px-6 sm:px-12 pb-6 sm:pb-12 pt-12 relative z-10">
+        <div className="w-full md:w-[55%] lg:w-[50%] flex flex-col justify-between px-4 sm:px-12 pb-6 sm:pb-12 pt-16 sm:pt-12 relative z-10">
           {/* Top spacer */}
           <div />
 
           {/* Center Container */}
-          <div className="w-full max-w-[420px] mx-auto py-10 px-8 sm:px-10 bg-white rounded-[2rem] shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-neutral-200/60 relative">
+          <div className="w-full max-w-[420px] mx-auto py-8 px-5 sm:py-10 sm:px-10 bg-white rounded-[2rem] shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-neutral-200/60 relative">
             <div className="absolute top-0 right-1/2 translate-x-1/2 w-[80%] h-1 bg-gradient-to-r from-transparent via-[#4FD1C5] to-transparent opacity-50"></div>
 
             {planParam && planLabels[planParam] && (

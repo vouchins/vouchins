@@ -105,14 +105,14 @@ export default function Home() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-16 items-center">
 
               {/* Left Column */}
-              <div className="lg:col-span-6 space-y-8 text-center lg:text-left flex flex-col items-center lg:items-start">
+              <div className="lg:col-span-6 space-y-5 sm:space-y-8 text-center lg:text-left flex flex-col items-center lg:items-start">
 
                 {/* Highlighted Tagline Capsule Badge */}
 
 
                 {/* Joined Badge */}
-                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-white/10 text-neutral-300 text-xs md:text-sm font-semibold backdrop-blur-sm shadow-inner">
-                  <div className="flex -space-x-2 mr-1">
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full bg-white/5 border border-white/10 text-neutral-300 text-[11px] sm:text-xs md:text-sm font-semibold backdrop-blur-sm shadow-inner">
+                  <div className="flex -space-x-2 mr-0.5 shrink-0">
                     {[
                       "https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?auto=format&fit=crop&w=80&h=80&q=80",
                       "https://images.unsplash.com/photo-1531427186611-ecfd6d936c79?auto=format&fit=crop&w=80&h=80&q=80",
@@ -120,7 +120,7 @@ export default function Home() {
                     ].map((src, idx) => (
                       <div
                         key={idx}
-                        className="h-6 w-6 rounded-full border-2 border-[#020617] bg-neutral-800 overflow-hidden animate-in fade-in"
+                        className="h-5 w-5 sm:h-6 sm:w-6 rounded-full border-2 border-[#020617] bg-neutral-800 overflow-hidden animate-in fade-in"
                       >
                         <img
                           src={src}
@@ -130,13 +130,13 @@ export default function Home() {
                       </div>
                     ))}
                   </div>
-                  <span className="text-neutral-400 font-medium">
+                  <span className="text-neutral-400 font-medium text-left">
                     Membership strictly limited to <span className="text-white font-bold">vetted professionals</span>
                   </span>
                 </div>
 
                 {/* Main Headline */}
-                <h1 className="text-5xl sm:text-6xl md:text-7xl font-extrabold tracking-normal leading-[1.12] text-white font-[family-name:var(--font-playfair)]">
+                <h1 className="text-4xl sm:text-6xl md:text-7xl font-extrabold tracking-normal leading-[1.12] text-white font-[family-name:var(--font-playfair)]">
                   Exclusive Community for<br />
                   <span className="bg-gradient-to-r from-[#4FD1C5] to-[#26c6da] bg-clip-text text-transparent font-black">
                     Corporate Professionals.
@@ -174,20 +174,20 @@ export default function Home() {
                 </div>
 
                 {/* CTAs */}
-                <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3.5 pt-1">
-                  <Link href="/signup">
+                <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-center lg:justify-start gap-3 sm:gap-3.5 pt-1 w-full sm:w-auto">
+                  <Link href="/signup" className="w-full sm:w-auto">
                     <Button
                       size="lg"
-                      className="bg-[#0A1B5C] hover:bg-[#0A1B5C]/90 text-white font-bold text-sm uppercase tracking-wider px-8 py-6 rounded-2xl transition-all shadow-xl shadow-[#0A1B5C]/15 hover:-translate-y-0.5 border-none"
+                      className="w-full sm:w-auto bg-[#0A1B5C] hover:bg-[#0A1B5C]/90 text-white font-bold text-sm uppercase tracking-wider px-8 py-5 sm:py-6 rounded-2xl transition-all shadow-xl shadow-[#0A1B5C]/15 hover:-translate-y-0.5 border-none"
                     >
                       Request Access
                     </Button>
                   </Link>
-                  <Link href="/jobs">
+                  <Link href="/jobs" className="w-full sm:w-auto">
                     <Button
                       size="lg"
                       variant="outline"
-                      className="border-[#4FD1C5]/30 hover:bg-[#4FD1C5]/10 text-white font-bold text-sm uppercase tracking-wider px-7 py-6 rounded-2xl backdrop-blur-sm hover:border-[#4FD1C5]/60 transition-all hover:-translate-y-0.5 bg-white/5"
+                      className="w-full sm:w-auto border-[#4FD1C5]/30 hover:bg-[#4FD1C5]/10 text-white font-bold text-sm uppercase tracking-wider px-7 py-5 sm:py-6 rounded-2xl backdrop-blur-sm hover:border-[#4FD1C5]/60 transition-all hover:-translate-y-0.5 bg-white/5"
                     >
                       <Briefcase className="mr-2 h-4 w-4 text-[#4FD1C5]" /> Explore Jobs & Studio
                     </Button>

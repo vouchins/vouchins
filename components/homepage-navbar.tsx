@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
@@ -9,23 +10,25 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Menu, X } from "lucide-react";
 
 export function HomepageNavbar() {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
   return (
-    <header className="fixed top-4 left-0 right-0 z-50 transition-all duration-300">
-      <div className="container mx-auto px-4 max-w-6xl">
-        <nav className="bg-white border border-neutral-200/60 shadow-[0_8px_32px_0_rgba(31,38,135,0.06)] rounded-2xl px-6 py-3">
-          <div className="flex items-center justify-between">
+    <header className="fixed top-3 sm:top-4 left-0 right-0 z-50 transition-all duration-300">
+      <div className="container mx-auto px-3 sm:px-4 max-w-6xl">
+        <nav className="bg-white border border-neutral-200/60 shadow-[0_8px_32px_0_rgba(31,38,135,0.06)] rounded-2xl px-3.5 sm:px-6 py-2.5 sm:py-3">
+          <div className="flex items-center justify-between gap-2">
             {/* Logo Section */}
-            <div className="flex items-center">
-              <Link href="/" className="hover:opacity-80 transition-opacity">
+            <div className="flex items-center shrink-0">
+              <Link href="/" className="hover:opacity-80 transition-opacity shrink-0">
                 <Image
                   src="/images/logo.png"
                   alt="Vouchins"
                   width={130}
                   height={36}
-                  className="object-contain"
+                  className="object-contain w-[94px] sm:w-[130px] h-auto"
                   priority
                 />
               </Link>
@@ -165,30 +168,83 @@ export function HomepageNavbar() {
             </div>
 
             {/* Action Buttons */}
-            <div className="flex items-center space-x-2">
-              <Link href="/jobs/list" className="md:hidden">
-                <Button
-                  variant="ghost"
-                  className="text-[#0A1B5C] font-bold hover:text-[#0A1B5C] hover:bg-neutral-100/80 rounded-xl px-3.5 transition-colors"
-                >
-                  Find Jobs
-                </Button>
-              </Link>
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <Link href="/login">
                 <Button
                   variant="ghost"
-                  className="text-[#0A1B5C] font-bold hover:text-[#0A1B5C] hover:bg-neutral-100/80 rounded-xl px-5 transition-colors"
+                  className="text-[#0A1B5C] font-bold hover:text-[#0A1B5C] hover:bg-neutral-100/80 rounded-xl px-2.5 sm:px-5 h-9 sm:h-10 text-xs sm:text-sm transition-colors"
                 >
                   Log in
                 </Button>
               </Link>
-              <Link href="/signup">
-                <Button className="bg-[#0A1B5C] hover:bg-[#0A1B5C]/90 text-white font-bold rounded-xl px-6 shadow-lg shadow-[#0A1B5C]/20 hover:shadow-[#0A1B5C]/30 transition-all active:scale-95">
+              <Link href="/jobs/list" className="md:hidden">
+                <Button className="bg-[#0A1B5C] hover:bg-[#0A1B5C]/90 text-white font-bold rounded-xl px-3.5 h-9 text-xs shadow-lg shadow-[#0A1B5C]/20 hover:shadow-[#0A1B5C]/30 transition-all active:scale-95 whitespace-nowrap">
+                  Find Jobs
+                </Button>
+              </Link>
+              <Link href="/signup" className="hidden md:inline-flex">
+                <Button className="bg-[#0A1B5C] hover:bg-[#0A1B5C]/90 text-white font-bold rounded-xl px-6 h-10 text-sm shadow-lg shadow-[#0A1B5C]/20 hover:shadow-[#0A1B5C]/30 transition-all active:scale-95 whitespace-nowrap">
                   Request Access
                 </Button>
               </Link>
+              <button
+                type="button"
+                aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+                aria-expanded={mobileMenuOpen}
+                onClick={() => setMobileMenuOpen((prev) => !prev)}
+                className="md:hidden inline-flex items-center justify-center h-9 w-9 rounded-xl border border-neutral-200 text-[#0A1B5C] hover:bg-neutral-100 transition-colors"
+              >
+                {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+              </button>
             </div>
           </div>
+
+          {mobileMenuOpen && (
+            <div className="md:hidden mt-3 pt-3 border-t border-neutral-100 grid grid-cols-2 gap-1.5 pb-1">
+              <Link
+                href="/signup"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2.5 rounded-xl text-xs font-bold text-[#0A1B5C] bg-[#4FD1C5]/15 hover:bg-[#4FD1C5]/25 transition-colors"
+              >
+                Request Access
+              </Link>
+              <Link
+                href="/jobs/resume/studio"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2.5 rounded-xl text-xs font-semibold text-neutral-700 hover:bg-neutral-100 transition-colors"
+              >
+                Resume Studio
+              </Link>
+              <Link
+                href="/how-it-works"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2.5 rounded-xl text-xs font-semibold text-neutral-700 hover:bg-neutral-100 transition-colors"
+              >
+                How it works
+              </Link>
+              <Link
+                href="/skills-development"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2.5 rounded-xl text-xs font-semibold text-neutral-700 hover:bg-neutral-100 transition-colors"
+              >
+                Skills Exchange
+              </Link>
+              <Link
+                href="/blog"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2.5 rounded-xl text-xs font-semibold text-neutral-700 hover:bg-neutral-100 transition-colors"
+              >
+                Blog
+              </Link>
+              <Link
+                href="/privacy"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2.5 rounded-xl text-xs font-semibold text-neutral-700 hover:bg-neutral-100 transition-colors"
+              >
+                Privacy
+              </Link>
+            </div>
+          )}
         </nav>
       </div>
     </header>
