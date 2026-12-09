@@ -360,7 +360,7 @@ export async function GET(request: Request) {
 
     const usePoolRetrieval =
       candidateProfileV2.canonicalSkills.length > 0 && sortParam !== "date" && from < 600;
-    const poolLimit = Math.min(600, Math.max(300, to + 1));
+    const poolLimit = 600;
 
     const buildBaseDbQuery = (withCount = false, lightProjection = false) => {
       const countMode = isKeywordSearch || compoundOrGroups.length > 0 ? "estimated" : "exact";
@@ -879,9 +879,41 @@ export async function GET(request: Request) {
       }
     }
 
-    const finalJobs = usePoolRetrieval
+    let finalJobs = usePoolRetrieval
       ? finalCombined.slice(from, to + 1)
       : finalCombined.slice(0, limit);
+
+    // If the ranked pool had fewer unique rows than `from` while more DB rows exist,
+    // seamlessly continue into offset-paginated active jobs so infinite scroll never stalls.
+    if (usePoolRetrieval && finalJobs.length === 0 && totalCount > from) {
+      try {
+        const { data: overflowRows } = await buildBaseDbQuery(false, true)
+          .order("created_at", { ascending: false })
+          .range(from, to);
+        if (Array.isArray(overflowRows) && overflowRows.length > 0) {
+          const seenPoolIds = new Set(finalCombined.map((j) => j.id));
+          finalJobs = overflowRows
+            .filter((j: any) => !seenPoolIds.has(j.id))
+            .map((job: any) => {
+              const v2 = scoreJobV2(candidateProfileV2, job);
+              return {
+                ...job,
+                workplace_type: detectWorkMode(job.location),
+                match_score: v2.matchScore,
+                band: v2.band,
+                is_recommended: v2.isRecommended,
+                match_breakdown: v2.matchBreakdown,
+                why_you_match: v2.whyYouMatch,
+                matching_skills: v2.matchingSkills,
+                missing_skills: v2.missingSkills,
+                insider_count: 0,
+              };
+            });
+        }
+      } catch {
+        // Non-fatal fallback
+      }
+    }
 
     // Phase B: Hydrate full descriptions only for the paginated winner rows
     const idsNeedingDescription = finalJobs

@@ -2672,10 +2672,12 @@ export function JobRecommendationsDashboard() {
             </div>
 
             <div className="shrink-0 hidden md:flex items-center gap-2 pl-3 border-l border-neutral-200/70 text-xs font-medium text-neutral-500">
-              {isLoadingJobs && (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0A1B5C] shrink-0" aria-label="Loading jobs" />
-              )}
-              {showRecommendedGate ? (
+              {isLoadingJobs || isLoadingProfile ? (
+                <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#0A1B5C]">
+                  <span className="h-2 w-2 rounded-full bg-[#4FD1C5] animate-pulse" />
+                  <span>{dbJobs.length === 0 ? 'Finding matching roles...' : 'Updating roles...'}</span>
+                </span>
+              ) : showRecommendedGate ? (
                 <span>
                   <span className="font-semibold text-[#0A1B5C]">0</span> recommended roles ({(totalRolesCount ?? allJobs.length).toLocaleString()} total)
                 </span>
@@ -2865,25 +2867,38 @@ export function JobRecommendationsDashboard() {
 
             {/* Unified Roles Count & Ranking Helper Bar */}
             <div className="flex items-center justify-between mb-2 px-1 text-xs text-neutral-500 shrink-0">
-              <span className="font-medium text-neutral-600">
-                Found <strong className="text-neutral-900 font-bold">{
-                  filteredJobs.length === 0
-                    ? 0
-                    : (activeChip !== 'all' || activeListTab !== 'all' || (selectedCompanies.length > 0 && !selectedCompanies.includes('all')))
-                    ? filteredJobs.length
-                    : (totalRolesCount ?? filteredJobs.length)
-                }</strong> {
-                  (filteredJobs.length === 0
-                    ? 0
-                    : (activeChip !== 'all' || activeListTab !== 'all' || (selectedCompanies.length > 0 && !selectedCompanies.includes('all')))
-                    ? filteredJobs.length
-                    : (totalRolesCount ?? filteredJobs.length)) === 1 ? 'role' : 'roles'
-                }
-              </span>
+              {(isLoadingJobs || isLoadingProfile) && dbJobs.length === 0 ? (
+                <div className="h-4 w-28 rounded-md bg-neutral-200/80 animate-pulse" aria-label="Loading roles count" />
+              ) : (
+                <span className="font-medium text-neutral-600">
+                  Found <strong className="text-neutral-900 font-bold">{
+                    filteredJobs.length === 0
+                      ? 0
+                      : (activeChip !== 'all' || activeListTab !== 'all' || (selectedCompanies.length > 0 && !selectedCompanies.includes('all')))
+                      ? filteredJobs.length
+                      : (totalRolesCount ?? filteredJobs.length)
+                  }</strong> {
+                    (filteredJobs.length === 0
+                      ? 0
+                      : (activeChip !== 'all' || activeListTab !== 'all' || (selectedCompanies.length > 0 && !selectedCompanies.includes('all')))
+                      ? filteredJobs.length
+                      : (totalRolesCount ?? filteredJobs.length)) === 1 ? 'role' : 'roles'
+                  }
+                </span>
+              )}
             </div>
 
             {/* Scrollable Job Cards List (Independently scrollable on left) */}
-            <div ref={listScrollRef} className="flex-1 min-h-0 overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable] overflow-x-hidden overscroll-contain space-y-3 pr-1.5 rounded-2xl [scrollbar-width:thin] [-webkit-overflow-scrolling:touch] touch-pan-y pb-6">
+            <div
+              ref={listScrollRef}
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                if (el.scrollHeight - el.scrollTop - el.clientHeight < 250) {
+                  handleLoadMore();
+                }
+              }}
+              className="flex-1 min-h-0 overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable] overflow-x-hidden overscroll-contain space-y-3 pr-1.5 rounded-2xl [scrollbar-width:thin] [-webkit-overflow-scrolling:touch] touch-pan-y pb-6"
+            >
               {showRecommendedGate && (
                 <div className="rounded-2xl bg-white/95 backdrop-blur-sm border border-neutral-200/90 p-6 sm:p-8 flex flex-col items-center justify-center text-center shadow-[0_14px_34px_-18px_rgba(10,27,92,0.18)]">
                   <div className="h-11 w-11 rounded-2xl bg-[#0A1B5C]/5 flex items-center justify-center text-[#0A1B5C] mb-3">
@@ -3108,11 +3123,19 @@ export function JobRecommendationsDashboard() {
                     activeListTab !== 'applied' &&
                     !(activeListTab === 'recommended' && recommendedExhausted) && (
                     <div ref={loadMoreSentinelRef} className="pt-2 pb-6 flex items-center justify-center min-h-[40px]">
-                      {isLoadingMore && (
+                      {isLoadingMore ? (
                         <div className="flex items-center gap-2 text-xs font-semibold text-[#0A1B5C]">
                           <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0A1B5C]" />
                           <span>Loading more roles...</span>
                         </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleLoadMore}
+                          className="px-4 py-1.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-xs font-semibold text-[#0A1B5C] transition-colors"
+                        >
+                          Load more roles
+                        </button>
                       )}
                     </div>
                   )}
