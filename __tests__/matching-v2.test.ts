@@ -144,4 +144,82 @@ describe('Job Matching v2 Engine', () => {
     expect(enrichment.maxYoe).toBe(7);
     expect(enrichment.workMode).toBe('Hybrid');
   });
+
+  it('matches QA/Tester with city normalization and typo tolerance while gating Marketing/HR', () => {
+    const base = createDefaultResumeDocument();
+    base.contact.location = 'Virugambakkam, Chennai, India';
+    base.skills = [
+      { category: 'QA', items: ['Manual Testing', 'Automation Testing', 'Tosca', 'Regression Testing', 'UAT'] },
+    ];
+    base.experience = [
+      {
+        id: '1',
+        roleTitle: 'Seni0r Tester',
+        company: 'LTI Mindtree',
+        startDate: '2017-01',
+        endDate: 'Present',
+        isCurrent: true,
+        location: 'Chennai',
+        bullets: ['Led regression testing and Tosca automation'],
+      },
+    ];
+
+    const profile = buildCandidateProfile(base);
+    expect(profile.roleDomain).toBe('qa_sdet');
+    expect(profile.homeCity).toBe('Chennai');
+    expect(profile.seniorityBand).toBe('Senior');
+
+    const qaJob = scoreJobV2(profile, {
+      id: 'qa-1',
+      title: 'Senior Test Engineer',
+      location: 'Chennai, Tamil Nadu, India',
+      requirements: 'Manual Testing, Automation Testing, Regression Testing, 5-10 years experience',
+    });
+    const marketingJob = scoreJobV2(profile, {
+      id: 'mkt-1',
+      title: 'Performance Marketing Lead',
+      location: 'Chennai, Tamil Nadu, India',
+      requirements: 'Meta Ads, Google Ads, ROAS, 5+ years experience',
+    });
+
+    expect(qaJob.isRecommended).toBe(true);
+    expect(qaJob.matchScore).toBeGreaterThanOrEqual(84);
+    expect(marketingJob.isRecommended).toBe(false);
+    expect(marketingJob.gatesTriggered).toContain('domain_mismatch');
+    expect(marketingJob.gatesTriggered).toContain('missing_primary_stack');
+  });
+
+  it('dynamically matches non-hardcoded skills in non-engineering roles', () => {
+    const base = createDefaultResumeDocument();
+    base.contact.location = 'Hyderabad, Telangana, India';
+    base.skills = [{ category: 'Growth', items: ['Meta Ads', 'Google Ads', 'ROAS', 'Attribution'] }];
+    base.experience = [
+      {
+        id: '1',
+        roleTitle: 'Performance Marketing Manager',
+        company: 'Acme',
+        startDate: '2020-01',
+        endDate: 'Present',
+        isCurrent: true,
+        location: 'Hyderabad',
+        bullets: ['Scaled Meta Ads and Google Ads campaigns'],
+      },
+    ];
+
+    const profile = buildCandidateProfile(base);
+    expect(profile.roleDomain).toBe('marketing');
+
+    const mktMatch = scoreJobV2(profile, {
+      id: 'mkt-2',
+      title: 'Performance Marketing Lead',
+      location: 'Hyderabad · Onsite',
+      requirements: 'Meta Ads, Google Ads, ROAS, 4-8 years experience',
+    });
+
+    expect(mktMatch.isRecommended).toBe(true);
+    expect(mktMatch.matchScore).toBeGreaterThanOrEqual(80);
+    expect(mktMatch.matchingSkills.map((s) => s.toLowerCase())).toEqual(
+      expect.arrayContaining(['meta ads', 'google ads', 'roas'])
+    );
+  });
 });

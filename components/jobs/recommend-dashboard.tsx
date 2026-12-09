@@ -120,6 +120,7 @@ export interface RecommendedJob {
   recruiterId?: string | null;
   isCurated?: boolean;
   isRecommended?: boolean;
+  hasServerMatch?: boolean;
 }
 
 export interface CompanyInsider {
@@ -626,6 +627,7 @@ function transformDbJobToRecommendedJob(job: any): RecommendedJob {
       externalJobId: extractJobId(cleanJobApplyUrl(job.external_apply_url)),
       externalApplyUrl: cleanJobApplyUrl(job.external_apply_url) || null,
       isCurated: false,
+      hasServerMatch: typeof job.match_score === 'number',
       isRecommended:
         typeof job.is_recommended === 'boolean'
           ? job.is_recommended
@@ -667,6 +669,7 @@ function transformDbJobToRecommendedJob(job: any): RecommendedJob {
       externalJobId: null,
       externalApplyUrl: null,
       isCurated: false,
+      hasServerMatch: typeof job.match_score === 'number',
       isRecommended: false,
     };
   }
@@ -1260,8 +1263,8 @@ export function JobRecommendationsDashboard() {
 
     const list = sourceJobs.map((j) => {
       // Real database jobs already contain full-corpus server evaluation (including complete description and requirements).
-      // Preserve the server metrics to prevent overwriting with truncated description snippets.
-      if (!j.isCurated && j.matchingSkills && j.matchingSkills.length > 0) {
+      // Preserve the server metrics (including 0-skill / gated mismatches) so client fallback never inflates them.
+      if (!j.isCurated && (j.hasServerMatch || (j.matchingSkills && j.matchingSkills.length > 0))) {
         return j;
       }
 

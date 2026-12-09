@@ -104,10 +104,17 @@ const DOMAIN_AFFINITY: Record<string, Record<string, number>> = {
   },
   qa_sdet: {
     qa_sdet: 1.0,
+    fullstack: 0.4,
     frontend: 0.35,
     backend: 0.35,
     devops_sre: 0.35,
-    general_tech: 0.35,
+    product: 0.25,
+    general_tech: 0.45,
+    marketing: 0.12,
+    sales_bd: 0.12,
+    hr_people: 0.12,
+    finance_legal: 0.12,
+    operations: 0.15,
   },
   security: {
     security: 1.0,
@@ -118,14 +125,131 @@ const DOMAIN_AFFINITY: Record<string, Record<string, number>> = {
   product: {
     product: 1.0,
     design: 0.45,
+    operations: 0.4,
+    marketing: 0.38,
     general_tech: 0.35,
   },
   design: {
     design: 1.0,
     frontend: 0.45,
     product: 0.45,
+    marketing: 0.3,
+  },
+  marketing: {
+    marketing: 1.0,
+    sales_bd: 0.52,
+    product: 0.42,
+    design: 0.35,
+    general_tech: 0.2,
+    qa_sdet: 0.12,
+  },
+  sales_bd: {
+    sales_bd: 1.0,
+    marketing: 0.52,
+    operations: 0.4,
+    product: 0.32,
+    general_tech: 0.2,
+    qa_sdet: 0.12,
+  },
+  hr_people: {
+    hr_people: 1.0,
+    operations: 0.4,
+    general_tech: 0.18,
+    qa_sdet: 0.12,
+  },
+  finance_legal: {
+    finance_legal: 1.0,
+    operations: 0.38,
+    general_tech: 0.18,
+    qa_sdet: 0.12,
+  },
+  operations: {
+    operations: 1.0,
+    product: 0.38,
+    sales_bd: 0.35,
+    hr_people: 0.3,
+    finance_legal: 0.3,
+    general_tech: 0.25,
+    qa_sdet: 0.15,
   },
 };
+
+function normalizeRoleText(text: string): string {
+  return (text || '')
+    .toLowerCase()
+    .replace(/([a-z])0([a-z])/g, '$1o$2')
+    .replace(/([a-z])1([a-z])/g, '$1i$2')
+    .replace(/([a-z])3([a-z])/g, '$1e$2');
+}
+
+export function detectRoleDomainV2(title: string, skills: string[] = []): string {
+  const t = normalizeRoleText(title);
+  if (
+    /\b(qa|q\.a\.|qe|sdet|tester|test\s+engineer|testing|quality\s+assurance|quality\s+engineer|automation\s+test|manual\s+test|software\s+engineer\s+in\s+test)\b/.test(t)
+  ) {
+    return 'qa_sdet';
+  }
+  if (/\b(marketing|seo|sem|growth\s+manager|brand\s+manager|performance\s+marketing|demand\s+gen|content\s+marketing|social\s+media)\b/.test(t)) {
+    return 'marketing';
+  }
+  if (/\b(hr|human\s+resources|hrbp|talent\s+acquisition|recruiter|recruiting|people\s+partner|people\s+operations)\b/.test(t)) {
+    return 'hr_people';
+  }
+  if (/\b(finance|financial|accounting|accountant|chartered\s+accountant|audit|tax|treasury|controller|legal|counsel|compliance)\b/.test(t)) {
+    return 'finance_legal';
+  }
+  if (/\b(sales|business\s+development|bda|bdr|sdr|account\s+executive|account\s+manager|partnerships|revenue)\b/.test(t)) {
+    return 'sales_bd';
+  }
+  if (/\b(operations|supply\s+chain|logistics|procurement|warehouse|motherhub|customer\s+success|customer\s+support|delivery\s+manager)\b/.test(t)) {
+    return 'operations';
+  }
+
+  const baseDomain = t ? detectRoleDomain(t) : 'general_tech';
+  if (baseDomain !== 'general_tech') return baseDomain;
+
+  // Infer from skills when title is generic or empty
+  const skillCorpus = skills.join(' ').toLowerCase();
+  if (/\b(manual testing|automation testing|regression testing|stlc|uat|selenium|tosca|soap\s*ui|playwright|cypress|qa)\b/.test(skillCorpus)) {
+    return 'qa_sdet';
+  }
+  return 'general_tech';
+}
+
+const REGION_OR_COUNTRY_TOKENS = new Set([
+  'india',
+  'usa',
+  'united states',
+  'uk',
+  'united kingdom',
+  'karnataka',
+  'telangana',
+  'tamil nadu',
+  'maharashtra',
+  'haryana',
+  'uttar pradesh',
+  'gujarat',
+  'rajasthan',
+  'kerala',
+  'west bengal',
+  'andhra pradesh',
+  'madhya pradesh',
+]);
+
+export function extractCityFromLocation(rawLocation?: string | null): string {
+  const raw = (rawLocation || '').trim();
+  if (!raw) return '';
+  const parts = raw
+    .split(/[,;|/]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length <= 1) return raw;
+
+  const nonRegionParts = parts.filter((p) => !REGION_OR_COUNTRY_TOKENS.has(p.toLowerCase()));
+  if (nonRegionParts.length === 0) return parts[0];
+  // When formatted as "Neighborhood, City, State, Country", pick the last non-region token ("City")
+  return nonRegionParts[nonRegionParts.length - 1];
+}
 
 export interface CandidateProfileV2 {
   userId?: string;
@@ -258,6 +382,23 @@ export function extractJobEnrichment(job: {
 
     const titleAndReqs = `${job.title || ''} ${job.requirements || ''}`.toLowerCase();
     const fullText = `${titleAndReqs} ${(job.description || '').slice(0, 2500)}`.toLowerCase();
+
+    // 1. Dynamically extract comma/pipe/bullet-separated phrases from requirements (works for all industries)
+    if (job.requirements) {
+      const reqPhrases = job.requirements
+        .split(/[,;\n|•]+/)
+        .map((p) => p.trim())
+        .filter((p) => p.length >= 2 && p.length <= 40 && !/^\d+\s*\+?\s*(?:years?|yrs?)/i.test(p));
+      for (const phrase of reqPhrases) {
+        const wordCount = phrase.split(/\s+/).length;
+        if (wordCount <= 4) {
+          const tok = normalizeSkillToken(phrase);
+          if (tok) reqSet.add(tok);
+        }
+      }
+    }
+
+    // 2. Scan taxonomy + cross-functional domain terms as normalizer
     const techCorpus = [
       ...COMMON_TECH_TAXONOMY,
       'pytorch',
@@ -268,6 +409,34 @@ export function extractJobEnrichment(job: {
       'llms',
       'rag',
       'fastapi',
+      'qa',
+      'manual testing',
+      'automation testing',
+      'regression testing',
+      'functional testing',
+      'performance testing',
+      'api testing',
+      'selenium',
+      'playwright',
+      'cypress',
+      'tosca',
+      'soapui',
+      'postman',
+      'jmeter',
+      'appium',
+      'uat',
+      'stlc',
+      'jira',
+      'sap',
+      'salesforce',
+      'excel',
+      'power bi',
+      'tableau',
+      'seo',
+      'sem',
+      'performance marketing',
+      'hrbp',
+      'talent acquisition',
     ];
     for (const tech of techCorpus) {
       if (containsSkill(titleAndReqs, tech)) {
@@ -284,7 +453,11 @@ export function extractJobEnrichment(job: {
       ? { minYoe: job.min_yoe, maxYoe: job.max_yoe ?? job.min_yoe + 4 }
       : extractJobYoERange(job.title, job.description, job.requirements, aiMeta, job.experience_level);
 
-  const roleDomain = job.role_domain || detectRoleDomain(job.title || '');
+  const detectedDomain = detectRoleDomainV2(job.title || '', Array.from(reqSet));
+  const roleDomain =
+    job.role_domain && job.role_domain !== 'general_tech'
+      ? job.role_domain
+      : detectedDomain;
   const workMode =
     job.work_mode === 'Remote' || job.work_mode === 'Hybrid' || job.work_mode === 'Onsite'
       ? job.work_mode
@@ -363,8 +536,9 @@ export function buildCandidateProfile(
         : estimateYears(doc))
     : 3;
 
-  const seniorityBand = currentRole
-    ? detectExperienceLevel(currentRole)
+  const normalizedRole = normalizeRoleText(currentRole);
+  let seniorityBand = normalizedRole
+    ? detectExperienceLevel(normalizedRole)
     : totalYoe >= 7
     ? 'Staff'
     : totalYoe >= 4
@@ -372,13 +546,17 @@ export function buildCandidateProfile(
     : totalYoe >= 2
     ? 'Mid'
     : 'Entry';
+  if (seniorityBand === 'Mid' && totalYoe >= 7) {
+    seniorityBand = 'Senior';
+  }
 
-  const roleDomain = currentRole ? detectRoleDomain(currentRole) : 'general_tech';
-  const homeCity =
+  const roleDomain = detectRoleDomainV2(currentRole, canonicalSkills);
+  const rawHomeCity =
     options?.fallbackLocation?.trim() ||
     extractedProfile?.location?.trim() ||
     doc?.contact?.location?.trim() ||
     '';
+  const homeCity = extractCityFromLocation(rawHomeCity);
 
   const resumeHash = doc
     ? hashProfilePayload(JSON.stringify({ canonicalSkills, totalYoe, currentRole, homeCity }))
@@ -428,6 +606,21 @@ export function scoreJobV2(
   const enriched = extractJobEnrichment(job);
   const candSet = new Set(candidate.canonicalSkills);
   const hasCandidateSkills = candidate.canonicalSkills.length > 0;
+
+  // Dynamically check candidate's own canonical skills against job corpus so non-hardcoded skills always match
+  const titleAndReqsLower = `${job.title || ''} ${job.requirements || ''}`.toLowerCase();
+  const fullJobCorpus = `${titleAndReqsLower} ${(job.description || '').slice(0, 3500).toLowerCase()}`;
+  const existingJobSkillSet = new Set([...enriched.requiredSkills, ...enriched.preferredSkills]);
+  for (const candSkill of candidate.canonicalSkills) {
+    if (candSkill.length < 2 || existingJobSkillSet.has(candSkill)) continue;
+    if (containsSkill(titleAndReqsLower, candSkill)) {
+      enriched.requiredSkills.push(candSkill);
+      existingJobSkillSet.add(candSkill);
+    } else if (containsSkill(fullJobCorpus, candSkill)) {
+      enriched.preferredSkills.push(candSkill);
+      existingJobSkillSet.add(candSkill);
+    }
+  }
 
   // 1. Skills scoring (45%) — generic skills weighted 0.35x, non-generic 1.0x
   const matchingSkills: string[] = [];
