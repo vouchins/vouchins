@@ -9,6 +9,29 @@ export const metadata: Metadata = {
   alternates: {
     canonical: 'https://www.vouchins.com/jobs',
   },
+  openGraph: {
+    title: 'Jobs Overview & Analytics | Vouchins',
+    description:
+      'Explore curated job opportunities, resume tailoring, and verified employee referrals on Vouchins.',
+    url: 'https://www.vouchins.com/jobs',
+    siteName: 'Vouchins',
+    type: 'website',
+    images: [
+      {
+        url: 'https://www.vouchins.com/images/vouchins-social-card.png',
+        width: 1200,
+        height: 630,
+        alt: 'Vouchins Jobs',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Jobs Overview & Analytics | Vouchins',
+    description:
+      'Explore curated job opportunities, resume tailoring, and verified employee referrals on Vouchins.',
+    images: ['https://www.vouchins.com/images/vouchins-social-card.png'],
+  },
 };
 
 export default function JobsPage() {

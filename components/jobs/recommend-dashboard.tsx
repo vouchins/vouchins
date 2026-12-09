@@ -3354,9 +3354,11 @@ export function JobRecommendationsDashboard() {
                         onClick={() => {
                           if (typeof window === 'undefined') return;
                           const jobUrl = `${window.location.origin}/jobs/${encodeURIComponent(selectedJob.id)}`;
+                          const shareText = `Check out this ${selectedJob.title} role at ${selectedJob.companyName}${selectedJob.location ? ` (${selectedJob.location})` : ''} on Vouchins: ${jobUrl}`;
                           if (navigator.share) {
                             navigator.share({
                               title: `${selectedJob.title} at ${selectedJob.companyName}`,
+                              text: `Check out this ${selectedJob.title} role at ${selectedJob.companyName}`,
                               url: jobUrl,
                             }).catch(() => {
                               navigator.clipboard.writeText(jobUrl);
@@ -3370,7 +3372,19 @@ export function JobRecommendationsDashboard() {
                         className="rounded-lg text-xs font-semibold text-neutral-700 cursor-pointer flex items-center gap-2"
                       >
                         <Share2 className="h-3.5 w-3.5 text-[#0A1B5C]" />
-                        <span>Share</span>
+                        <span>Share / Copy Link</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => {
+                          if (typeof window === 'undefined') return;
+                          const jobUrl = `${window.location.origin}/jobs/${encodeURIComponent(selectedJob.id)}`;
+                          const shareText = `Check out this ${selectedJob.title} role at ${selectedJob.companyName}${selectedJob.location ? ` (${selectedJob.location})` : ''} on Vouchins: ${jobUrl}`;
+                          window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, '_blank', 'noopener,noreferrer');
+                        }}
+                        className="rounded-lg text-xs font-semibold text-neutral-700 cursor-pointer flex items-center gap-2"
+                      >
+                        <MessageSquare className="h-3.5 w-3.5 text-[#0A1B5C]" />
+                        <span>Share on WhatsApp</span>
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>

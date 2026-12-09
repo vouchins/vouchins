@@ -117,11 +117,21 @@ export async function middleware(request: NextRequest) {
     '/llms.txt',
   ]
   const publicPrefixes = ['/blog', '/posts/', '/flatmates-in-hyderabad', '/resume/']
+  const privateJobPrefixes = [
+    '/jobs/profile',
+    '/jobs/resume',
+    '/jobs/agent',
+    '/jobs/mock-interviews',
+  ]
+  const isPublicJobDetail =
+    url.pathname.startsWith('/jobs/') &&
+    !privateJobPrefixes.some((prefix) => url.pathname.startsWith(prefix))
 
   const isPublicRoute =
     isAuthRoute ||
     publicPaths.includes(url.pathname) ||
-    publicPrefixes.some(prefix => url.pathname.startsWith(prefix))
+    publicPrefixes.some(prefix => url.pathname.startsWith(prefix)) ||
+    isPublicJobDetail
   const indexablePaths = [
     '/',
     '/about',
@@ -145,6 +155,7 @@ export async function middleware(request: NextRequest) {
   ]
   const isIndexableRoute =
     indexablePaths.includes(url.pathname) ||
+    isPublicJobDetail ||
     url.pathname === '/blog' ||
     url.pathname.startsWith('/blog/') ||
     url.pathname.startsWith('/posts/') ||
