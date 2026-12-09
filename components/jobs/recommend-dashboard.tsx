@@ -2883,7 +2883,7 @@ export function JobRecommendationsDashboard() {
             </div>
 
             {/* Scrollable Job Cards List (Independently scrollable on left) */}
-            <div ref={listScrollRef} className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] overflow-x-hidden overscroll-contain space-y-3 pr-1.5 rounded-2xl [scrollbar-width:thin] [-webkit-overflow-scrolling:touch] touch-pan-y pb-6">
+            <div ref={listScrollRef} className="flex-1 min-h-0 overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable] overflow-x-hidden overscroll-contain space-y-3 pr-1.5 rounded-2xl [scrollbar-width:thin] [-webkit-overflow-scrolling:touch] touch-pan-y pb-6">
               {showRecommendedGate && (
                 <div className="rounded-2xl bg-white/95 backdrop-blur-sm border border-neutral-200/90 p-6 sm:p-8 flex flex-col items-center justify-center text-center shadow-[0_14px_34px_-18px_rgba(10,27,92,0.18)]">
                   <div className="h-11 w-11 rounded-2xl bg-[#0A1B5C]/5 flex items-center justify-center text-[#0A1B5C] mb-3">
@@ -3211,7 +3211,7 @@ export function JobRecommendationsDashboard() {
                 </div>
 
             {/* 2. Unified Scroll Container (Scrolls header, tabs, and details seamlessly) */}
-            <div ref={detailScrollRef} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-width:thin] [-webkit-overflow-scrolling:touch] touch-pan-y pb-6">
+            <div ref={detailScrollRef} className="flex-1 min-h-0 overflow-y-auto [overflow-anchor:none] overflow-x-hidden overscroll-contain [scrollbar-width:thin] [-webkit-overflow-scrolling:touch] touch-pan-y pb-6">
               {/* Selected Job Top Bar */}
               <div className="p-4 sm:p-6 border-b border-neutral-200/80 bg-gradient-to-b from-neutral-50/50 to-white">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4 mb-3 sm:mb-4">
@@ -3275,7 +3275,7 @@ export function JobRecommendationsDashboard() {
                   {selectedJob.isInternal ? (
                     <button
                       onClick={() => setIsApplyModalOpen(true)}
-                      className="px-5 py-2.5 rounded-xl bg-[#0A1B5C] hover:bg-[#11287e] text-white text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-all hover:scale-[1.01] active:scale-95"
+                      className="px-5 py-2.5 rounded-xl bg-[#0A1B5C] hover:bg-[#11287e] text-white text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-colors active:scale-95"
                     >
                       {appliedJobIds.includes(selectedJob.id) ? (
                         <>
@@ -3300,7 +3300,7 @@ export function JobRecommendationsDashboard() {
                         }
                         toast.success(`Redirecting to ${selectedJob.companyName} careers portal...`);
                       }}
-                      className="px-5 py-2.5 rounded-xl bg-[#0A1B5C] hover:bg-[#11287e] text-white text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-all hover:scale-[1.01] active:scale-95 cursor-pointer"
+                      className="px-5 py-2.5 rounded-xl bg-[#0A1B5C] hover:bg-[#11287e] text-white text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer"
                     >
                       <span>Apply on Site</span>
                       <ExternalLink className="h-3.5 w-3.5 text-white" />

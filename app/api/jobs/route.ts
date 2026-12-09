@@ -323,6 +323,13 @@ export async function GET(request: Request) {
         searchParts.push(`title.ilike."%${reversedWildcard}%"`);
       }
 
+      if (/\bsoftware\s+developer\b/i.test(cleanQ)) {
+        searchParts.push(`title.ilike."%software engineer%"`);
+        searchParts.push(`title.ilike."%software development engineer%"`);
+      } else if (/\bsoftware\s+engineer\b/i.test(cleanQ)) {
+        searchParts.push(`title.ilike."%software developer%"`);
+      }
+
       compoundOrGroups.push(searchParts.join(","));
     }
 
@@ -352,7 +359,7 @@ export async function GET(request: Request) {
     }
 
     const usePoolRetrieval =
-      candidateProfileV2.canonicalSkills.length > 0 && sortParam !== "date";
+      candidateProfileV2.canonicalSkills.length > 0 && sortParam !== "date" && from < 600;
     const poolLimit = Math.min(600, Math.max(300, to + 1));
 
     const buildBaseDbQuery = (withCount = false, lightProjection = false) => {
@@ -902,9 +909,10 @@ export async function GET(request: Request) {
     const hasMore = usePoolRetrieval
       ? finalCombined.length > to + 1 || totalCount > to + 1
       : rawDbJobs.length >= limit && totalCount > to + 1;
-    const effectiveTotalCount = (page === 1 && rawDbJobs.length < limit)
-      ? finalCombined.length
-      : Math.max(totalCount, finalJobs.length);
+    const effectiveTotalCount =
+      page === 1 && !hasMore
+        ? finalJobs.length
+        : Math.max(totalCount, from + finalJobs.length);
 
     return NextResponse.json({
       success: true,
